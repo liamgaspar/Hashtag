@@ -91,29 +91,40 @@ public class DoublePageControl : UserControl
             Padding = new Padding(16),
             BackColor = Color.White,
             BorderStyle = BorderStyle.FixedSingle,
-            AccessibleName = accessibleName
+            AccessibleName = accessibleName,
+            Cursor = Cursors.Hand
         };
 
         title = new Label
         {
             Dock = DockStyle.Top,
             Height = 32,
-            Font = new Font("Segoe UI", 11f, FontStyle.Bold),
-            TextAlign = ContentAlignment.MiddleLeft
+            Font = new Font("Times New Roman", 16f, FontStyle.Bold),
+            TextAlign = ContentAlignment.MiddleLeft,
+            Cursor = Cursors.Hand
         };
 
         preview = new PictureBox
         {
             Dock = DockStyle.Fill,
             SizeMode = PictureBoxSizeMode.Zoom,
-            BackColor = Color.White
+            BackColor = Color.White,
+            Cursor = Cursors.Hand
         };
 
         panel.Controls.Add(preview);
         panel.Controls.Add(title);
 
-        panel.DoubleClick += (_, _) => ActivatePage(panel);
-        panel.Click += (_, _) => ActivatePage(panel);
+        void Attach(Control control)
+        {
+            control.DoubleClick += (_, _) => ActivatePage(panel);
+            control.Click += (_, _) => ActivatePage(panel);
+            control.MouseWheel += (_, e) => WheelScrolled?.Invoke(this, e.Delta);
+        }
+
+        Attach(panel);
+        Attach(preview);
+        Attach(title);
 
         return panel;
     }
@@ -130,38 +141,7 @@ public class DoublePageControl : UserControl
                 : $"Page {page.Index + 1} · {name}";
             title.AccessibleDescription = $"Page {page.Index + 1}, {page.Layout}";
 
-            var updated = false;
-            if (page.ThumbnailPath is { Length: > 0 })
-            {
-                var normalizedThumb = AppServices.Paths.NormalizeToRelative(page.ThumbnailPath);
-                if (!string.Equals(normalizedThumb, page.ThumbnailPath, StringComparison.Ordinal))
-                {
-                    page.ThumbnailPath = normalizedThumb;
-                    updated = true;
-                }
-
-                var resolvedThumb = AppServices.Paths.ResolvePath(page.ThumbnailPath);
-                if (File.Exists(resolvedThumb))
-                {
-                    preview.Image?.Dispose();
-                    preview.Image = Image.FromFile(resolvedThumb);
-                }
-                else
-                {
-                    preview.Image?.Dispose();
-                    preview.Image = null;
-                }
-            }
-            else
-            {
-                preview.Image?.Dispose();
-                preview.Image = null;
-            }
-
-            if (updated)
-            {
-                AppServices.Pages.Update(page);
-            }
+            UpdatePreview(preview, page.ThumbnailPath);
         }
         else
         {
@@ -178,5 +158,39 @@ public class DoublePageControl : UserControl
         {
             PageActivated?.Invoke(this, page);
         }
+    }
+
+    private static void UpdatePreview(PictureBox preview, string? path)
+    {
+        preview.Image?.Dispose();
+        var image = ImageLoader.TryLoad(path);
+        preview.Image = image;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _leftPreview.Image?.Dispose();
+            _rightPreview.Image?.Dispose();
+        }
+        else
+        {
+            _layout.SetColumnSpan(_leftPanel, 1);
+            _rightPanel.Visible = true;
+            ConfigurePanel(_rightPanel, _rightPreview, _rightTitle, _rightPage, "Right page");
+        }
+
+        _layout.ResumeLayout();
+        Invalidate();
+    }
+
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        base.OnMouseWheel(e);
+        WheelScrolled?.Invoke(this, e.Delta);
+    }
+
+        base.Dispose(disposing);
     }
 }
