@@ -46,7 +46,7 @@ The output resides in `src/Hashtag/bin/Release/net8.0-windows/win-x64/publish/` 
 1. Launch the application to open the **Notebook Library** view.  Existing notebooks are rendered as cards inside a scrollable panel.【F:src/Hashtag/UI/Forms/LibraryForm.cs†L16-L67】
 2. Use **New Notebook** to create a fresh notebook pre-populated with a cover page; the notebook and first page are inserted into LiteDB and persisted automatically.【F:src/Hashtag/UI/Forms/LibraryForm.cs†L69-L99】
 3. Select **Import ZIP** to load a notebook archive.  Assets are copied into the local vault, identifiers are regenerated, and the new notebook opens immediately.【F:src/Hashtag/UI/Forms/LibraryForm.cs†L101-L124】【F:src/Hashtag/Utils/ZipService.cs†L59-L105】
-4. Right-click a notebook card to access **Rename Notebook** or **Delete Notebook**.  Rename updates the notebook title immediately, while delete requests confirmation before removing the notebook and all of its pages.【F:src/Hashtag/UI/Controls/NotebookCard.cs†L15-L94】【F:src/Hashtag/UI/Forms/LibraryForm.cs†L126-L229】
+4. Use the inline **Rename** and **Delete** buttons on each notebook card—or right-click for the same context menu—to manage notebooks.  Rename updates the notebook title immediately through the notebook service, while delete requests confirmation before removing the notebook and all of its pages.【F:src/Hashtag/UI/Controls/NotebookCard.cs†L15-L118】【F:src/Hashtag/UI/Forms/LibraryForm.cs†L126-L229】
 5. Click a notebook card to open it in the notebook view.
 
 ### Notebook workflow

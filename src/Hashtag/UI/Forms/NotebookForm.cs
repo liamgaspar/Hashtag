@@ -355,10 +355,7 @@ public class NotebookForm : Form
         _timelinePanel.SuspendLayout();
 
         var oldThumbs = _timelineThumbs.ToArray();
-        if (_timelinePanel.Controls.Count > 0)
-        {
-            _timelinePanel.Controls.Clear();
-        }
+        _timelinePanel.Controls.Clear();
 
         foreach (var thumb in oldThumbs)
         {
