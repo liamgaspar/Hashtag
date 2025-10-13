@@ -77,14 +77,14 @@ public class PageThumb : UserControl
         var updated = false;
         if (page.ThumbnailPath is { Length: > 0 })
         {
-            var normalizedThumb = AppServices.Paths.NormalizeToRelative(page.ThumbnailPath);
+            var normalizedThumb = AppServices.Paths.ToRelative(page.ThumbnailPath);
             if (!string.Equals(normalizedThumb, page.ThumbnailPath, StringComparison.Ordinal))
             {
                 page.ThumbnailPath = normalizedThumb;
                 updated = true;
             }
 
-            var resolvedThumb = AppServices.Paths.ResolveToAbsolute(page.ThumbnailPath);
+            var resolvedThumb = AppServices.Paths.ToAbsolute(page.ThumbnailPath);
             if (File.Exists(resolvedThumb))
             {
                 _preview.Image?.Dispose();

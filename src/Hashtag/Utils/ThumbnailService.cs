@@ -23,8 +23,8 @@ public class ThumbnailService
         using var graphics = Graphics.FromImage(bitmap);
         graphics.Clear(Color.FromArgb(page.Document.Settings.BackgroundColorArgb));
 
-        var vaultRelativePath = _pathService.NormalizeToRelative(relativePath);
-        var destination = _pathService.ResolveToAbsolute(vaultRelativePath);
+        var vaultRelativePath = _pathService.ToRelative(relativePath);
+        var destination = _pathService.ToAbsolute(vaultRelativePath);
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
 
         foreach (var obj in page.Document.Objects)
@@ -40,13 +40,13 @@ public class ThumbnailService
                     graphics.DrawRectangle(Pens.DimGray, rect.X, rect.Y, rect.Width, rect.Height);
                     break;
                 case ImageCanvasObject image:
-                    var normalizedAsset = _pathService.NormalizeToRelative(image.AssetPath);
+                    var normalizedAsset = _pathService.ToRelative(image.AssetPath);
                     if (!string.Equals(normalizedAsset, image.AssetPath, StringComparison.Ordinal))
                     {
                         image.AssetPath = normalizedAsset;
                     }
 
-                    var assetPath = _pathService.ResolveToAbsolute(image.AssetPath);
+                    var assetPath = _pathService.ToAbsolute(image.AssetPath);
                     if (File.Exists(assetPath))
                     {
                         using (var img = Image.FromFile(assetPath))

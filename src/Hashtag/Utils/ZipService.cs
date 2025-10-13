@@ -93,7 +93,7 @@ public class ZipService
 
         foreach (var asset in assetPaths)
         {
-            var absolute = _pathService.ResolveToAbsolute(asset);
+            var absolute = _pathService.ToAbsolute(asset);
             if (!File.Exists(absolute))
             {
                 throw new InvalidOperationException($"Missing asset '{asset}' while exporting notebook.");
@@ -229,7 +229,7 @@ public class ZipService
             return path;
         }
 
-        var normalized = _pathService.NormalizeToRelative(path);
+        var normalized = _pathService.ToRelative(path);
         if (!string.IsNullOrWhiteSpace(normalized) && !Path.IsPathRooted(normalized) && IsVaultRelative(normalized))
         {
             assets.Add(NormalizeSeparators(normalized));
@@ -252,7 +252,7 @@ public class ZipService
 
     private IEnumerable<string> CollectSnapshotAssets(Guid pageId)
     {
-        var vaultDirectory = _pathService.ResolveToAbsolute("vault");
+        var vaultDirectory = _pathService.ToAbsolute("vault");
         if (!Directory.Exists(vaultDirectory))
         {
             yield break;
@@ -261,7 +261,7 @@ public class ZipService
         var prefix = $"snapshot_{pageId:N}_";
         foreach (var file in Directory.EnumerateFiles(vaultDirectory, $"{prefix}*.json", SearchOption.TopDirectoryOnly))
         {
-            var normalized = _pathService.NormalizeToRelative(file);
+            var normalized = _pathService.ToRelative(file);
             if (!string.IsNullOrWhiteSpace(normalized))
             {
                 yield return NormalizeSeparators(normalized);
@@ -281,7 +281,7 @@ public class ZipService
             return originalPath;
         }
 
-        var normalized = NormalizeSeparators(_pathService.NormalizeToRelative(originalPath));
+        var normalized = NormalizeSeparators(_pathService.ToRelative(originalPath));
         if (string.IsNullOrWhiteSpace(normalized))
         {
             return normalized;
@@ -301,8 +301,8 @@ public class ZipService
         if (!restoredAssets.TryGetValue(fileName, out var mappedPath))
         {
             var destination = destinationFactory(fileName);
-            var normalizedDestination = NormalizeSeparators(_pathService.NormalizeToRelative(destination));
-            var absoluteDestination = _pathService.ResolveToAbsolute(normalizedDestination);
+            var normalizedDestination = NormalizeSeparators(_pathService.ToRelative(destination));
+            var absoluteDestination = _pathService.ToAbsolute(normalizedDestination);
             Directory.CreateDirectory(Path.GetDirectoryName(absoluteDestination)!);
             using var entryStream = entry.Open();
             using var fileStream = File.Create(absoluteDestination);
@@ -352,13 +352,13 @@ public class ZipService
 
             var snapshotName = remainder[(separatorIndex + 1)..];
             var destination = _pathService.CreateSnapshotPath(newPageId, snapshotName);
-            var normalizedDestination = NormalizeSeparators(_pathService.NormalizeToRelative(destination));
+            var normalizedDestination = NormalizeSeparators(_pathService.ToRelative(destination));
             if (restoredAssets.ContainsKey(fileName))
             {
                 continue;
             }
 
-            var absoluteDestination = _pathService.ResolveToAbsolute(normalizedDestination);
+            var absoluteDestination = _pathService.ToAbsolute(normalizedDestination);
             Directory.CreateDirectory(Path.GetDirectoryName(absoluteDestination)!);
             using var entryStream = entry.Open();
             using var fileStream = File.Create(absoluteDestination);
@@ -369,7 +369,7 @@ public class ZipService
 
     private void AddVaultMetadata(ZipArchive archive)
     {
-        var vaultDirectory = _pathService.ResolveToAbsolute("vault");
+        var vaultDirectory = _pathService.ToAbsolute("vault");
         if (!Directory.Exists(vaultDirectory))
         {
             return;
@@ -396,7 +396,7 @@ public class ZipService
             return;
         }
 
-        var destination = _pathService.ResolveToAbsolute("vault/settings.json");
+        var destination = _pathService.ToAbsolute("vault/settings.json");
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
         using var entryStream = metadataEntry.Open();
         using var fileStream = File.Create(destination);
