@@ -29,7 +29,7 @@ public class NotebookCard : UserControl
         {
             Dock = DockStyle.Top,
             TextAlign = ContentAlignment.MiddleLeft,
-            Font = new Font(Font, FontStyle.Bold),
+            Font = new Font("Times New Roman", 16f, FontStyle.Bold),
             Padding = new Padding(8, 4, 8, 0)
         };
 
@@ -114,5 +114,21 @@ public class NotebookCard : UserControl
     {
         control.Click += (_, e) => OnClick(e);
         control.DoubleClick += (_, e) => OnClick(e);
+    }
+
+    private void UpdateCover(string? path)
+    {
+        _coverPicture.Image?.Dispose();
+        _coverPicture.Image = ImageLoader.TryLoad(path);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _coverPicture.Image?.Dispose();
+        }
+
+        base.Dispose(disposing);
     }
 }
