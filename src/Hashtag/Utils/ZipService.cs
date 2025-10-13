@@ -25,25 +25,58 @@ public class ZipService
     public void ExportNotebook(Guid notebookId, string destination)
     {
         var notebook = _notebookRepository.Get(notebookId) ?? throw new InvalidOperationException("Notebook not found");
-        var pages = _pageRepository.GetByNotebook(notebookId);
+        var pages = _pageRepository.GetByNotebook(notebookId).ToArray();
 
-        using var zip = ZipFile.Open(destination, ZipArchiveMode.Create);
-        if (!string.IsNullOrEmpty(notebook.CoverImagePath))
+        var assetPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var coverPath = NormalizeAndCollect(notebook.CoverImagePath, assetPaths);
+        var notebookNeedsUpdate = false;
+
+        if (!string.IsNullOrEmpty(coverPath) && !string.Equals(coverPath, notebook.CoverImagePath, StringComparison.Ordinal))
         {
-            var normalizedCover = _pathService.NormalizeToRelative(notebook.CoverImagePath);
-            if (!string.Equals(normalizedCover, notebook.CoverImagePath, StringComparison.Ordinal))
+            notebook.CoverImagePath = coverPath;
+            notebookNeedsUpdate = true;
+        }
+
+        foreach (var page in pages)
+        {
+            var normalizedThumbnail = NormalizeAndCollect(page.ThumbnailPath, assetPaths);
+            if (!string.IsNullOrWhiteSpace(normalizedThumbnail) && !string.Equals(normalizedThumbnail, page.ThumbnailPath, StringComparison.Ordinal))
             {
-                notebook.CoverImagePath = normalizedCover;
-                _notebookRepository.Update(notebook);
+                page.ThumbnailPath = normalizedThumbnail;
             }
 
-            var coverPath = _pathService.ResolveToAbsolute(notebook.CoverImagePath);
-            if (File.Exists(coverPath))
+            var normalizedBackground = NormalizeAndCollect(page.BackgroundAssetPath, assetPaths);
+            if (!string.IsNullOrWhiteSpace(normalizedBackground) && !string.Equals(normalizedBackground, page.BackgroundAssetPath, StringComparison.Ordinal))
             {
-                var coverName = Path.GetFileName(coverPath);
-                zip.CreateEntryFromFile(coverPath, $"assets/{coverName}", CompressionLevel.Fastest);
+                page.BackgroundAssetPath = normalizedBackground;
+            }
+
+            foreach (var image in page.Document.Objects.OfType<ImageCanvasObject>())
+            {
+                if (string.IsNullOrWhiteSpace(image.AssetPath))
+                {
+                    continue;
+                }
+
+                var normalized = NormalizeAndCollect(image.AssetPath, assetPaths);
+                if (!string.IsNullOrWhiteSpace(normalized) && !string.Equals(normalized, image.AssetPath, StringComparison.Ordinal))
+                {
+                    image.AssetPath = normalized;
+                }
+            }
+
+            foreach (var snapshotPath in CollectSnapshotAssets(page.Id))
+            {
+                assetPaths.Add(snapshotPath);
             }
         }
+
+        if (notebookNeedsUpdate)
+        {
+            _notebookRepository.Update(notebook);
+        }
+
+        using var zip = ZipFile.Open(destination, ZipArchiveMode.Create);
 
         var notebookEntry = zip.CreateEntry("notebook.json");
         using (var stream = notebookEntry.Open())
@@ -57,6 +90,25 @@ public class ZipService
             using var stream = entry.Open();
             JsonSerializer.Serialize(stream, page, new JsonSerializerOptions { WriteIndented = true });
         }
+
+        foreach (var asset in assetPaths)
+        {
+            var absolute = _pathService.ResolveToAbsolute(asset);
+            if (!File.Exists(absolute))
+            {
+                throw new InvalidOperationException($"Missing asset '{asset}' while exporting notebook.");
+            }
+
+            var fileName = Path.GetFileName(absolute);
+            if (string.IsNullOrEmpty(fileName))
+            {
+                continue;
+            }
+
+            zip.CreateEntryFromFile(absolute, $"assets/{fileName}", CompressionLevel.Fastest);
+        }
+
+        AddVaultMetadata(zip);
     }
 
     public Guid ImportNotebook(string source)
@@ -76,59 +128,23 @@ public class ZipService
         }
 
         notebook.Id = Guid.NewGuid();
+        notebook.PageIdsWritable = new List<Guid>();
         notebook.CreatedAt = DateTime.UtcNow;
         notebook.UpdatedAt = DateTime.UtcNow;
-        _notebookRepository.Add(notebook);
 
-        var assetMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var assetEntries = archive.Entries
+            .Where(e => e.FullName.StartsWith("assets/", StringComparison.OrdinalIgnoreCase))
+            .Select(e => new { Entry = e, FileName = Path.GetFileName(e.FullName) })
+            .Where(x => !string.IsNullOrEmpty(x.FileName))
+            .GroupBy(x => x.FileName!, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().Entry, StringComparer.OrdinalIgnoreCase);
 
-        foreach (var entry in archive.Entries)
+        var restoredAssets = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var pageIdMap = new Dictionary<Guid, Guid>();
+        var pagesToImport = new List<Page>();
+
+        foreach (var entry in archive.Entries.Where(e => e.FullName.StartsWith("pages/", StringComparison.OrdinalIgnoreCase)))
         {
-            if (!entry.FullName.StartsWith("assets/", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            var fileName = Path.GetFileName(entry.FullName);
-            if (string.IsNullOrEmpty(fileName))
-            {
-                continue;
-            }
-
-            var destination = _pathService.CreateAssetPath(fileName);
-            var resolvedDestination = _pathService.ResolveToAbsolute(destination);
-            using var entryStream = entry.Open();
-            using var fileStream = File.Create(resolvedDestination);
-            entryStream.CopyTo(fileStream);
-            assetMap[fileName] = destination;
-        }
-
-        if (!string.IsNullOrEmpty(notebook.CoverImagePath))
-        {
-            var normalizedCover = _pathService.NormalizeToRelative(notebook.CoverImagePath);
-            if (!string.Equals(normalizedCover, notebook.CoverImagePath, StringComparison.Ordinal))
-            {
-                notebook.CoverImagePath = normalizedCover;
-            }
-
-            var key = Path.GetFileName(notebook.CoverImagePath);
-            if (key is not null && assetMap.TryGetValue(key, out var mapped))
-            {
-                notebook.CoverImagePath = _pathService.NormalizeToRelative(mapped);
-            }
-            else
-            {
-                notebook.CoverImagePath = null;
-            }
-        }
-
-        foreach (var entry in archive.Entries)
-        {
-            if (!entry.FullName.StartsWith("pages/", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
             using var stream = entry.Open();
             var page = JsonSerializer.Deserialize<Page>(stream);
             if (page is null)
@@ -136,36 +152,254 @@ public class ZipService
                 continue;
             }
 
-            page.Id = Guid.NewGuid();
+            pageIdMap[page.Id] = Guid.NewGuid();
+            pagesToImport.Add(page);
+        }
+
+        RestoreVaultMetadata(archive);
+
+        if (!string.IsNullOrEmpty(notebook.CoverImagePath))
+        {
+            notebook.CoverImagePath = RestoreAsset(
+                notebook.CoverImagePath,
+                "notebook cover",
+                assetEntries,
+                restoredAssets,
+                fileName => _pathService.CreateAssetPath(fileName));
+        }
+
+        _notebookRepository.Add(notebook);
+
+        foreach (var page in pagesToImport)
+        {
+            var originalId = page.Id;
+            page.Id = pageIdMap[originalId];
             page.NotebookId = notebook.Id;
+
             if (!string.IsNullOrWhiteSpace(page.ThumbnailPath))
             {
-                page.ThumbnailPath = _pathService.NormalizeToRelative(page.ThumbnailPath);
+                page.ThumbnailPath = RestoreAsset(
+                    page.ThumbnailPath,
+                    $"thumbnail for page '{page.Title}'",
+                    assetEntries,
+                    restoredAssets,
+                    _ => _pathService.CreateThumbnailPath(page.Id));
             }
+
+            if (!string.IsNullOrWhiteSpace(page.BackgroundAssetPath))
+            {
+                page.BackgroundAssetPath = RestoreAsset(
+                    page.BackgroundAssetPath,
+                    $"background for page '{page.Title}'",
+                    assetEntries,
+                    restoredAssets,
+                    fileName => _pathService.CreateAssetPath(fileName));
+            }
+
             foreach (var image in page.Document.Objects.OfType<ImageCanvasObject>())
             {
-                var normalizedAsset = _pathService.NormalizeToRelative(image.AssetPath);
-                if (!string.Equals(normalizedAsset, image.AssetPath, StringComparison.Ordinal))
+                if (string.IsNullOrWhiteSpace(image.AssetPath))
                 {
-                    image.AssetPath = normalizedAsset;
+                    continue;
                 }
 
-                var key = Path.GetFileName(image.AssetPath);
-                if (key is not null && assetMap.TryGetValue(key, out var mapped))
-                {
-                    image.AssetPath = _pathService.NormalizeToRelative(mapped);
-                }
-                else
-                {
-                    image.AssetPath = string.Empty;
-                }
+                image.AssetPath = RestoreAsset(
+                    image.AssetPath,
+                    $"image on page '{page.Title}'",
+                    assetEntries,
+                    restoredAssets,
+                    fileName => _pathService.CreateAssetPath(fileName));
             }
+
             _pageRepository.Add(page);
             notebook.AddPage(page);
         }
 
+        RestoreSnapshotAssets(assetEntries, restoredAssets, pageIdMap);
+
         _notebookRepository.Update(notebook);
 
         return notebook.Id;
+    }
+
+    private string? NormalizeAndCollect(string? path, ISet<string> assets)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return path;
+        }
+
+        var normalized = _pathService.NormalizeToRelative(path);
+        if (!string.IsNullOrWhiteSpace(normalized) && !Path.IsPathRooted(normalized) && IsVaultRelative(normalized))
+        {
+            assets.Add(NormalizeSeparators(normalized));
+            return NormalizeSeparators(normalized);
+        }
+
+        return normalized;
+    }
+
+    private static bool IsVaultRelative(string path)
+    {
+        var normalized = NormalizeSeparators(path);
+        return normalized.StartsWith($"vault{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string NormalizeSeparators(string path)
+    {
+        return path.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
+    }
+
+    private IEnumerable<string> CollectSnapshotAssets(Guid pageId)
+    {
+        var vaultDirectory = _pathService.ResolveToAbsolute("vault");
+        if (!Directory.Exists(vaultDirectory))
+        {
+            yield break;
+        }
+
+        var prefix = $"snapshot_{pageId:N}_";
+        foreach (var file in Directory.EnumerateFiles(vaultDirectory, $"{prefix}*.json", SearchOption.TopDirectoryOnly))
+        {
+            var normalized = _pathService.NormalizeToRelative(file);
+            if (!string.IsNullOrWhiteSpace(normalized))
+            {
+                yield return NormalizeSeparators(normalized);
+            }
+        }
+    }
+
+    private string RestoreAsset(
+        string originalPath,
+        string context,
+        IReadOnlyDictionary<string, ZipArchiveEntry> assetEntries,
+        IDictionary<string, string> restoredAssets,
+        Func<string, string> destinationFactory)
+    {
+        if (string.IsNullOrWhiteSpace(originalPath))
+        {
+            return originalPath;
+        }
+
+        var normalized = NormalizeSeparators(_pathService.NormalizeToRelative(originalPath));
+        if (string.IsNullOrWhiteSpace(normalized))
+        {
+            return normalized;
+        }
+
+        var fileName = Path.GetFileName(normalized);
+        if (string.IsNullOrEmpty(fileName))
+        {
+            throw new InvalidOperationException($"Asset reference '{originalPath}' for {context} is invalid.");
+        }
+
+        if (!assetEntries.TryGetValue(fileName, out var entry))
+        {
+            throw new InvalidOperationException($"Archive is missing asset '{fileName}' required for {context}.");
+        }
+
+        if (!restoredAssets.TryGetValue(fileName, out var mappedPath))
+        {
+            var destination = destinationFactory(fileName);
+            var normalizedDestination = NormalizeSeparators(_pathService.NormalizeToRelative(destination));
+            var absoluteDestination = _pathService.ResolveToAbsolute(normalizedDestination);
+            Directory.CreateDirectory(Path.GetDirectoryName(absoluteDestination)!);
+            using var entryStream = entry.Open();
+            using var fileStream = File.Create(absoluteDestination);
+            entryStream.CopyTo(fileStream);
+            mappedPath = normalizedDestination;
+            restoredAssets[fileName] = mappedPath;
+        }
+
+        return mappedPath;
+    }
+
+    private void RestoreSnapshotAssets(
+        IReadOnlyDictionary<string, ZipArchiveEntry> assetEntries,
+        IDictionary<string, string> restoredAssets,
+        IReadOnlyDictionary<Guid, Guid> pageIdMap)
+    {
+        foreach (var (fileName, entry) in assetEntries)
+        {
+            if (!fileName.StartsWith("snapshot_", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var nameWithoutExtension = Path.GetFileNameWithoutExtension(fileName);
+            if (string.IsNullOrEmpty(nameWithoutExtension) || !nameWithoutExtension.StartsWith("snapshot_", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var remainder = nameWithoutExtension.Substring("snapshot_".Length);
+            var separatorIndex = remainder.IndexOf('_');
+            if (separatorIndex <= 0)
+            {
+                continue;
+            }
+
+            var pageIdSpan = remainder.Substring(0, separatorIndex);
+            if (!Guid.TryParseExact(pageIdSpan, "N", out var originalPageId))
+            {
+                continue;
+            }
+
+            if (!pageIdMap.TryGetValue(originalPageId, out var newPageId))
+            {
+                continue;
+            }
+
+            var snapshotName = remainder[(separatorIndex + 1)..];
+            var destination = _pathService.CreateSnapshotPath(newPageId, snapshotName);
+            var normalizedDestination = NormalizeSeparators(_pathService.NormalizeToRelative(destination));
+            if (restoredAssets.ContainsKey(fileName))
+            {
+                continue;
+            }
+
+            var absoluteDestination = _pathService.ResolveToAbsolute(normalizedDestination);
+            Directory.CreateDirectory(Path.GetDirectoryName(absoluteDestination)!);
+            using var entryStream = entry.Open();
+            using var fileStream = File.Create(absoluteDestination);
+            entryStream.CopyTo(fileStream);
+            restoredAssets[fileName] = normalizedDestination;
+        }
+    }
+
+    private void AddVaultMetadata(ZipArchive archive)
+    {
+        var vaultDirectory = _pathService.ResolveToAbsolute("vault");
+        if (!Directory.Exists(vaultDirectory))
+        {
+            return;
+        }
+
+        var metadataFiles = new[] { "settings.json" };
+        foreach (var metadata in metadataFiles)
+        {
+            var candidate = Path.Combine(vaultDirectory, metadata);
+            if (!File.Exists(candidate))
+            {
+                continue;
+            }
+
+            archive.CreateEntryFromFile(candidate, $"vault/{metadata}", CompressionLevel.Fastest);
+        }
+    }
+
+    private void RestoreVaultMetadata(ZipArchive archive)
+    {
+        var metadataEntry = archive.GetEntry("vault/settings.json");
+        if (metadataEntry is null)
+        {
+            return;
+        }
+
+        var destination = _pathService.ResolveToAbsolute("vault/settings.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+        using var entryStream = metadataEntry.Open();
+        using var fileStream = File.Create(destination);
+        entryStream.CopyTo(fileStream);
     }
 }
