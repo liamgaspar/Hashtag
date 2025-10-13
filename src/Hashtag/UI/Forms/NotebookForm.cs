@@ -23,63 +23,38 @@ public class NotebookForm : Form
     private List<PageSlot> _slots = new();
     private readonly DoublePageControl _doublePageControl;
     private readonly FlowLayoutPanel _timelinePanel;
-    private readonly TextBox _searchBox;
     private readonly Label _titleLabel;
     private readonly Label _pageIndicator;
     private readonly Button _prevButton;
     private readonly Button _nextButton;
     private readonly ContextMenuStrip _newPageMenu;
     private readonly Button _newPageButton;
-    private readonly Button _newPageOptionsButton;
     private readonly Button _exportButton;
     private readonly Button _backButton;
     private int _currentSlotIndex;
     private readonly List<PageThumb> _timelineThumbs = new();
-    private List<Page> _filteredPages = new();
     private static PageCreationMode _lastCreationMode = PageCreationMode.Spread;
 
     public NotebookForm(Guid notebookId)
     {
         _notebookId = notebookId;
-        Width = 1280;
-        Height = 860;
+        Width = 1200;
+        Height = 820;
         StartPosition = FormStartPosition.CenterParent;
         Text = "Notebook";
         Font = new Font("Segoe UI", 10f, FontStyle.Regular);
-        BackColor = Color.White;
         KeyPreview = true;
-
-        var rootLayout = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            RowCount = 3,
-            ColumnCount = 1,
-            BackColor = Color.White
-        };
-        rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        rootLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
-        rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 220f));
-        rootLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-
-        var headerWrapper = new Panel
-        {
-            Dock = DockStyle.Fill,
-            Padding = new Padding(24, 18, 24, 12),
-            BackColor = Color.White
-        };
 
         var header = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill,
-            ColumnCount = 6,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            BackColor = Color.White
+            Dock = DockStyle.Top,
+            Height = 64,
+            ColumnCount = 5,
+            Padding = new Padding(16, 12, 16, 12),
         };
         header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
@@ -87,9 +62,7 @@ public class NotebookForm : Form
         {
             Text = "← Library",
             AutoSize = true,
-            FlatStyle = FlatStyle.Flat,
-            Margin = new Padding(0, 0, 16, 0),
-            Cursor = Cursors.Hand
+            FlatStyle = FlatStyle.Flat
         };
         _backButton.FlatAppearance.BorderSize = 0;
         _backButton.Click += (_, _) => Close();
@@ -98,63 +71,28 @@ public class NotebookForm : Form
         {
             Text = "Notebook",
             AutoSize = true,
-            Font = new Font("Times New Roman", 20f, FontStyle.Bold),
+            Font = new Font("Segoe UI", 14f, FontStyle.Bold),
             Dock = DockStyle.Fill,
             TextAlign = ContentAlignment.MiddleLeft,
-            Margin = new Padding(0, 2, 24, 0)
+            Padding = new Padding(12, 0, 0, 0)
         };
-
-        _searchBox = new TextBox
-        {
-            PlaceholderText = "Search pages…",
-            Dock = DockStyle.Fill,
-            Margin = new Padding(0, 0, 24, 0),
-            MinimumSize = new Size(200, 36)
-        };
-        _searchBox.TextChanged += (_, _) => ApplySearchFilter();
 
         _newPageButton = new Button
         {
+            Text = "New Page",
             AutoSize = true,
             FlatStyle = FlatStyle.Flat,
-            Padding = new Padding(16, 10, 16, 10),
-            Margin = new Padding(0, 0, 4, 0),
-            Cursor = Cursors.Hand
+            Padding = new Padding(12, 8, 12, 8)
         };
-        _newPageButton.FlatAppearance.BorderSize = 0;
-        _newPageButton.BackColor = Color.Black;
-        _newPageButton.ForeColor = Color.White;
-        _newPageButton.Click += HandleNewPageButtonClick;
-        _newPageButton.MouseUp += (_, e) =>
-        {
-            if (e.Button == MouseButtons.Right)
-            {
-                ShowNewPageMenu(_newPageButton);
-            }
-        };
-
-        _newPageOptionsButton = new Button
-        {
-            Text = "▾",
-            AutoSize = true,
-            FlatStyle = FlatStyle.Flat,
-            Padding = new Padding(10, 10, 10, 10),
-            Margin = new Padding(0),
-            Cursor = Cursors.Hand
-        };
-        _newPageOptionsButton.FlatAppearance.BorderSize = 0;
-        _newPageOptionsButton.BackColor = Color.Black;
-        _newPageOptionsButton.ForeColor = Color.White;
-        _newPageOptionsButton.Click += (_, _) => ShowNewPageMenu(_newPageOptionsButton);
+        _newPageButton.FlatAppearance.BorderColor = Color.Black;
+        _newPageButton.Click += (_, e) => ShowNewPageMenu();
 
         _exportButton = new Button
         {
             Text = "Export ZIP",
             AutoSize = true,
             FlatStyle = FlatStyle.Flat,
-            Padding = new Padding(14, 10, 14, 10),
-            Margin = new Padding(16, 0, 0, 0),
-            Cursor = Cursors.Hand
+            Padding = new Padding(12, 8, 12, 8)
         };
         _exportButton.FlatAppearance.BorderSize = 1;
         _exportButton.FlatAppearance.BorderColor = Color.Black;
@@ -164,13 +102,9 @@ public class NotebookForm : Form
 
         header.Controls.Add(_backButton, 0, 0);
         header.Controls.Add(_titleLabel, 1, 0);
-        header.Controls.Add(_searchBox, 2, 0);
+        header.Controls.Add(new Panel { Dock = DockStyle.Fill }, 2, 0);
         header.Controls.Add(_newPageButton, 3, 0);
-        header.Controls.Add(_newPageOptionsButton, 4, 0);
-        header.Controls.Add(_exportButton, 5, 0);
-
-        headerWrapper.Controls.Add(header);
-        rootLayout.Controls.Add(headerWrapper, 0, 0);
+        header.Controls.Add(_exportButton, 4, 0);
 
         _doublePageControl = new DoublePageControl
         {
@@ -180,110 +114,66 @@ public class NotebookForm : Form
         _doublePageControl.PageActivated += (_, page) => OpenPage(page);
         _doublePageControl.WheelScrolled += (_, delta) => HandleWheel(delta);
 
-        var canvasHost = new Panel
-        {
-            Dock = DockStyle.Fill,
-            Padding = new Padding(32, 8, 32, 8),
-            BackColor = Color.White
-        };
-        canvasHost.Controls.Add(_doublePageControl);
-        rootLayout.Controls.Add(canvasHost, 0, 1);
-
         _timelinePanel = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
             FlowDirection = FlowDirection.LeftToRight,
             AutoScroll = true,
-            WrapContents = false,
-            Padding = new Padding(12),
-            BackColor = Color.White
+            Padding = new Padding(16),
+            WrapContents = false
+        };
+
+        var navigationPanel = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.LeftToRight,
+            AutoSize = true,
+            Padding = new Padding(16, 0, 16, 16)
         };
 
         _prevButton = new Button
         {
-            Text = "◀ Prev",
+            Text = "◀ Previous",
             AutoSize = true,
-            FlatStyle = FlatStyle.Flat,
-            BackColor = Color.Black,
-            ForeColor = Color.White,
-            Padding = new Padding(14, 8, 14, 8),
-            Margin = new Padding(0, 0, 8, 0),
-            Cursor = Cursors.Hand
+            FlatStyle = FlatStyle.Flat
         };
-        _prevButton.FlatAppearance.BorderSize = 0;
         _prevButton.Click += (_, _) => GoToPreviousSlot();
-        _prevButton.EnabledChanged += (_, _) => UpdateNavButtonState(_prevButton);
 
         _pageIndicator = new Label
         {
             AutoSize = true,
             TextAlign = ContentAlignment.MiddleCenter,
-            Padding = new Padding(12, 8, 12, 8),
-            Font = new Font("Segoe UI", 10f, FontStyle.Regular)
+            Padding = new Padding(12, 6, 12, 6)
         };
 
         _nextButton = new Button
         {
             Text = "Next ▶",
             AutoSize = true,
-            FlatStyle = FlatStyle.Flat,
-            BackColor = Color.Black,
-            ForeColor = Color.White,
-            Padding = new Padding(14, 8, 14, 8),
-            Margin = new Padding(8, 0, 0, 0),
-            Cursor = Cursors.Hand
+            FlatStyle = FlatStyle.Flat
         };
-        _nextButton.FlatAppearance.BorderSize = 0;
         _nextButton.Click += (_, _) => GoToNextSlot();
-        _nextButton.EnabledChanged += (_, _) => UpdateNavButtonState(_nextButton);
 
-        var navigationFlow = new FlowLayoutPanel
-        {
-            AutoSize = true,
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false,
-            Margin = new Padding(0),
-            Padding = new Padding(0)
-        };
-        navigationFlow.Controls.AddRange(new Control[] { _prevButton, _pageIndicator, _nextButton });
+        navigationPanel.Controls.Add(_prevButton);
+        navigationPanel.Controls.Add(_pageIndicator);
+        navigationPanel.Controls.Add(_nextButton);
 
-        var navigationWrapper = new TableLayoutPanel
+        var footer = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill,
-            ColumnCount = 3,
-            RowCount = 1,
-            BackColor = Color.FromArgb(246, 246, 246)
-        };
-        navigationWrapper.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-        navigationWrapper.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        navigationWrapper.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-        navigationWrapper.Controls.Add(new Panel { Dock = DockStyle.Fill }, 0, 0);
-        navigationWrapper.Controls.Add(navigationFlow, 1, 0);
-        navigationWrapper.Controls.Add(new Panel { Dock = DockStyle.Fill }, 2, 0);
-
-        var timelineLayout = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
+            Dock = DockStyle.Bottom,
+            Height = 180,
             RowCount = 2,
-            ColumnCount = 1,
-            BackColor = Color.FromArgb(246, 246, 246)
+            ColumnCount = 1
         };
-        timelineLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        timelineLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
-        timelineLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        timelineLayout.Controls.Add(_timelinePanel, 0, 0);
-        timelineLayout.Controls.Add(navigationWrapper, 0, 1);
+        footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        footer.RowStyles.Add(new RowStyle(SizeType.Percent, 70f));
+        footer.RowStyles.Add(new RowStyle(SizeType.Percent, 30f));
+        footer.Controls.Add(_timelinePanel, 0, 0);
+        footer.Controls.Add(navigationPanel, 0, 1);
 
-        var timelineWrapper = new Panel
-        {
-            Dock = DockStyle.Fill,
-            Padding = new Padding(24, 12, 24, 24),
-            BackColor = Color.FromArgb(246, 246, 246)
-        };
-        timelineWrapper.Controls.Add(timelineLayout);
-        rootLayout.Controls.Add(timelineWrapper, 0, 2);
-
-        Controls.Add(rootLayout);
+        Controls.Add(_doublePageControl);
+        Controls.Add(footer);
+        Controls.Add(header);
 
         _newPageMenu = new ContextMenuStrip
         {

@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
 using Hashtag.Domain;
 using Hashtag.UI.Controls;
@@ -111,6 +112,8 @@ public class BoardForm : Form
             return;
         }
 
+        NormalizePaths(_page);
+
         Text = _page.Title;
         _editor.LoadDocument(_page.Document);
         _snapToGridCheck.Checked = _page.Document.Settings.SnapToGrid;
@@ -128,7 +131,8 @@ public class BoardForm : Form
         AppServices.Pages.Update(_page);
 
         var thumbPath = AppServices.Paths.CreateThumbnailPath(_page.Id);
-        AppServices.Thumbnails.Generate(_page, thumbPath);
+        var resolvedThumbPath = AppServices.Paths.ResolvePath(thumbPath);
+        AppServices.Thumbnails.Generate(_page, resolvedThumbPath);
         _page.ThumbnailPath = thumbPath;
         AppServices.Pages.Update(_page);
 
@@ -231,7 +235,43 @@ public class BoardForm : Form
 
         _page.Document = _editor.ExportDocument();
         var snapshot = AppServices.Snapshots.CreateSnapshot(_page, name);
-        MessageBox.Show(this, $"Snapshot saved to {snapshot.AssetPath}", "Snapshot", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        var snapshotPath = snapshot.AssetPath is null ? string.Empty : AppServices.Paths.ResolvePath(snapshot.AssetPath);
+        MessageBox.Show(this, $"Snapshot saved to {snapshotPath}", "Snapshot", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    private static void NormalizePaths(Page page)
+    {
+        var updated = false;
+
+        if (!string.IsNullOrWhiteSpace(page.ThumbnailPath))
+        {
+            var normalizedThumb = AppServices.Paths.NormalizeToRelative(page.ThumbnailPath);
+            if (!string.Equals(normalizedThumb, page.ThumbnailPath, StringComparison.Ordinal))
+            {
+                page.ThumbnailPath = normalizedThumb;
+                updated = true;
+            }
+        }
+
+        foreach (var image in page.Document.Objects.OfType<ImageCanvasObject>())
+        {
+            if (string.IsNullOrWhiteSpace(image.AssetPath))
+            {
+                continue;
+            }
+
+            var normalizedAsset = AppServices.Paths.NormalizeToRelative(image.AssetPath);
+            if (!string.Equals(normalizedAsset, image.AssetPath, StringComparison.Ordinal))
+            {
+                image.AssetPath = normalizedAsset;
+                updated = true;
+            }
+        }
+
+        if (updated)
+        {
+            AppServices.Pages.Update(page);
+        }
     }
 
     private void ExportImage()

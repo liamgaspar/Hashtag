@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.IO;
 using System.Windows.Forms;
 using Hashtag.Domain;
 using Hashtag.Utils;
@@ -173,6 +174,22 @@ public class DoublePageControl : UserControl
             _leftPreview.Image?.Dispose();
             _rightPreview.Image?.Dispose();
         }
+        else
+        {
+            _layout.SetColumnSpan(_leftPanel, 1);
+            _rightPanel.Visible = true;
+            ConfigurePanel(_rightPanel, _rightPreview, _rightTitle, _rightPage, "Right page");
+        }
+
+        _layout.ResumeLayout();
+        Invalidate();
+    }
+
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        base.OnMouseWheel(e);
+        WheelScrolled?.Invoke(this, e.Delta);
+    }
 
         base.Dispose(disposing);
     }

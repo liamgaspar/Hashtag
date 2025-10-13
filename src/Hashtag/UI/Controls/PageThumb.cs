@@ -40,6 +40,14 @@ public class PageThumb : UserControl
             ForeColor = Color.DimGray
         };
 
+        _layoutLabel = new Label
+        {
+            Dock = DockStyle.Top,
+            TextAlign = ContentAlignment.MiddleCenter,
+            Height = 20,
+            ForeColor = Color.DimGray
+        };
+
         Controls.Add(_preview);
         Controls.Add(_layoutLabel);
         Controls.Add(_title);
@@ -66,7 +74,38 @@ public class PageThumb : UserControl
         _title.Text = $"{page.Index + 1}. {page.Title}";
         _layoutLabel.Text = page.Layout == PageLayout.Spread ? "Spread" : "Single";
 
-        UpdatePreview(page.ThumbnailPath);
+        var updated = false;
+        if (page.ThumbnailPath is { Length: > 0 })
+        {
+            var normalizedThumb = AppServices.Paths.NormalizeToRelative(page.ThumbnailPath);
+            if (!string.Equals(normalizedThumb, page.ThumbnailPath, StringComparison.Ordinal))
+            {
+                page.ThumbnailPath = normalizedThumb;
+                updated = true;
+            }
+
+            var resolvedThumb = AppServices.Paths.ResolvePath(page.ThumbnailPath);
+            if (File.Exists(resolvedThumb))
+            {
+                _preview.Image?.Dispose();
+                _preview.Image = Image.FromFile(resolvedThumb);
+            }
+            else
+            {
+                _preview.Image?.Dispose();
+                _preview.Image = null;
+            }
+        }
+        else
+        {
+            _preview.Image?.Dispose();
+            _preview.Image = null;
+        }
+
+        if (updated)
+        {
+            AppServices.Pages.Update(page);
+        }
 
         UpdateVisualState();
     }
