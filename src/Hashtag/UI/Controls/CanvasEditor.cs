@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 using Hashtag.Domain;
+using Hashtag.Utils;
 
 namespace Hashtag.UI.Controls;
 
@@ -308,28 +309,38 @@ public class CanvasEditor : Control
 
     private void DrawImage(Graphics graphics, RectangleF rect, ImageCanvasObject image)
     {
-        if (!string.IsNullOrEmpty(image.AssetPath) && File.Exists(image.AssetPath))
+        if (!string.IsNullOrEmpty(image.AssetPath))
         {
-            using var img = Image.FromFile(image.AssetPath);
-            if (image.Opacity < 1f)
+            var normalized = AppServices.Paths.NormalizeToRelative(image.AssetPath);
+            if (!string.Equals(normalized, image.AssetPath, StringComparison.Ordinal))
             {
-                using var attrs = new ImageAttributes();
-                var matrix = new ColorMatrix { Matrix33 = Math.Clamp(image.Opacity, 0f, 1f) };
-                attrs.SetColorMatrix(matrix, ColorMatrixFlag.Default, ColorAdjustType.Bitmap);
-                graphics.DrawImage(img, Rectangle.Round(rect), 0, 0, img.Width, img.Height, GraphicsUnit.Pixel, attrs);
+                image.AssetPath = normalized;
             }
-            else
+
+            var resolvedPath = AppServices.Paths.ResolvePath(image.AssetPath);
+            if (File.Exists(resolvedPath))
             {
-                graphics.DrawImage(img, rect);
+                using var img = Image.FromFile(resolvedPath);
+                if (image.Opacity < 1f)
+                {
+                    using var attrs = new ImageAttributes();
+                    var matrix = new ColorMatrix { Matrix33 = Math.Clamp(image.Opacity, 0f, 1f) };
+                    attrs.SetColorMatrix(matrix, ColorMatrixFlag.Default, ColorAdjustType.Bitmap);
+                    graphics.DrawImage(img, Rectangle.Round(rect), 0, 0, img.Width, img.Height, GraphicsUnit.Pixel, attrs);
+                }
+                else
+                {
+                    graphics.DrawImage(img, rect);
+                }
+
+                return;
             }
         }
-        else
-        {
-            using var brush = new HatchBrush(HatchStyle.BackwardDiagonal, Color.LightGray, Color.White);
-            graphics.FillRectangle(brush, rect);
-            graphics.DrawRectangle(Pens.Gray, rect.X, rect.Y, rect.Width, rect.Height);
-            graphics.DrawString("Image", Font, Brushes.Black, rect);
-        }
+
+        using var brush = new HatchBrush(HatchStyle.BackwardDiagonal, Color.LightGray, Color.White);
+        graphics.FillRectangle(brush, rect);
+        graphics.DrawRectangle(Pens.Gray, rect.X, rect.Y, rect.Width, rect.Height);
+        graphics.DrawString("Image", Font, Brushes.Black, rect);
     }
 
     private void DrawShape(Graphics graphics, RectangleF rect, ShapeCanvasObject shape)

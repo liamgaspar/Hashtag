@@ -28,10 +28,21 @@ public class ZipService
         var pages = _pageRepository.GetByNotebook(notebookId);
 
         using var zip = ZipFile.Open(destination, ZipArchiveMode.Create);
-        if (!string.IsNullOrEmpty(notebook.CoverImagePath) && File.Exists(notebook.CoverImagePath))
+        if (!string.IsNullOrEmpty(notebook.CoverImagePath))
         {
-            var coverName = Path.GetFileName(notebook.CoverImagePath);
-            zip.CreateEntryFromFile(notebook.CoverImagePath, $"assets/{coverName}", CompressionLevel.Fastest);
+            var normalizedCover = _pathService.NormalizeToRelative(notebook.CoverImagePath);
+            if (!string.Equals(normalizedCover, notebook.CoverImagePath, StringComparison.Ordinal))
+            {
+                notebook.CoverImagePath = normalizedCover;
+                _notebookRepository.Update(notebook);
+            }
+
+            var coverPath = _pathService.ResolvePath(notebook.CoverImagePath);
+            if (File.Exists(coverPath))
+            {
+                var coverName = Path.GetFileName(coverPath);
+                zip.CreateEntryFromFile(coverPath, $"assets/{coverName}", CompressionLevel.Fastest);
+            }
         }
 
         var notebookEntry = zip.CreateEntry("notebook.json");
@@ -85,18 +96,25 @@ public class ZipService
             }
 
             var destination = _pathService.CreateAssetPath(fileName);
+            var resolvedDestination = _pathService.ResolvePath(destination);
             using var entryStream = entry.Open();
-            using var fileStream = File.Create(destination);
+            using var fileStream = File.Create(resolvedDestination);
             entryStream.CopyTo(fileStream);
             assetMap[fileName] = destination;
         }
 
         if (!string.IsNullOrEmpty(notebook.CoverImagePath))
         {
+            var normalizedCover = _pathService.NormalizeToRelative(notebook.CoverImagePath);
+            if (!string.Equals(normalizedCover, notebook.CoverImagePath, StringComparison.Ordinal))
+            {
+                notebook.CoverImagePath = normalizedCover;
+            }
+
             var key = Path.GetFileName(notebook.CoverImagePath);
             if (key is not null && assetMap.TryGetValue(key, out var mapped))
             {
-                notebook.CoverImagePath = mapped;
+                notebook.CoverImagePath = _pathService.NormalizeToRelative(mapped);
             }
             else
             {
@@ -120,12 +138,22 @@ public class ZipService
 
             page.Id = Guid.NewGuid();
             page.NotebookId = notebook.Id;
+            if (!string.IsNullOrWhiteSpace(page.ThumbnailPath))
+            {
+                page.ThumbnailPath = _pathService.NormalizeToRelative(page.ThumbnailPath);
+            }
             foreach (var image in page.Document.Objects.OfType<ImageCanvasObject>())
             {
+                var normalizedAsset = _pathService.NormalizeToRelative(image.AssetPath);
+                if (!string.Equals(normalizedAsset, image.AssetPath, StringComparison.Ordinal))
+                {
+                    image.AssetPath = normalizedAsset;
+                }
+
                 var key = Path.GetFileName(image.AssetPath);
                 if (key is not null && assetMap.TryGetValue(key, out var mapped))
                 {
-                    image.AssetPath = mapped;
+                    image.AssetPath = _pathService.NormalizeToRelative(mapped);
                 }
                 else
                 {

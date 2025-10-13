@@ -8,6 +8,13 @@ namespace Hashtag.Utils;
 
 public class ThumbnailService
 {
+    private readonly PathService _pathService;
+
+    public ThumbnailService(PathService pathService)
+    {
+        _pathService = pathService;
+    }
+
     public void Generate(Page page, string filePath)
     {
         ArgumentNullException.ThrowIfNull(page);
@@ -15,6 +22,9 @@ public class ThumbnailService
         using var bitmap = new Bitmap(320, 180);
         using var graphics = Graphics.FromImage(bitmap);
         graphics.Clear(Color.FromArgb(page.Document.Settings.BackgroundColorArgb));
+
+        var destination = _pathService.ResolvePath(filePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
 
         foreach (var obj in page.Document.Objects)
         {
@@ -28,10 +38,20 @@ public class ThumbnailService
                     }
                     graphics.DrawRectangle(Pens.DimGray, rect.X, rect.Y, rect.Width, rect.Height);
                     break;
-                case ImageCanvasObject image when File.Exists(image.AssetPath):
-                    using (var img = Image.FromFile(image.AssetPath))
+                case ImageCanvasObject image:
+                    var normalizedAsset = _pathService.NormalizeToRelative(image.AssetPath);
+                    if (!string.Equals(normalizedAsset, image.AssetPath, StringComparison.Ordinal))
                     {
-                        graphics.DrawImage(img, rect);
+                        image.AssetPath = normalizedAsset;
+                    }
+
+                    var assetPath = _pathService.ResolvePath(image.AssetPath);
+                    if (File.Exists(assetPath))
+                    {
+                        using (var img = Image.FromFile(assetPath))
+                        {
+                            graphics.DrawImage(img, rect);
+                        }
                     }
                     break;
                 case ShapeCanvasObject shape:
@@ -49,6 +69,6 @@ public class ThumbnailService
             }
         }
 
-        bitmap.Save(filePath, ImageFormat.Png);
+        bitmap.Save(destination, ImageFormat.Png);
     }
 }

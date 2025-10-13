@@ -17,17 +17,58 @@ public class PathService
     {
         var extension = Path.GetExtension(sourceFile);
         var fileName = $"asset_{Guid.NewGuid():N}{extension}";
-        return Path.Combine(_context.VaultDirectory, fileName);
+        var absolute = Path.Combine(_context.VaultDirectory, fileName);
+        return NormalizeToRelative(absolute);
     }
 
     public string CreateThumbnailPath(Guid pageId)
     {
-        return Path.Combine(_context.VaultDirectory, $"thumb_{pageId:N}.png");
+        var absolute = Path.Combine(_context.VaultDirectory, $"thumb_{pageId:N}.png");
+        return NormalizeToRelative(absolute);
     }
 
     public string CreateSnapshotPath(Guid pageId, string name)
     {
-        return Path.Combine(_context.VaultDirectory, $"snapshot_{pageId:N}_{Sanitize(name)}.json");
+        var absolute = Path.Combine(_context.VaultDirectory, $"snapshot_{pageId:N}_{Sanitize(name)}.json");
+        return NormalizeToRelative(absolute);
+    }
+
+    public string ResolvePath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return path;
+        }
+
+        return Path.IsPathRooted(path)
+            ? Path.GetFullPath(path)
+            : Path.GetFullPath(Path.Combine(_context.BaseDirectory, path));
+    }
+
+    public string NormalizeToRelative(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return path;
+        }
+
+        if (!Path.IsPathRooted(path))
+        {
+            return path.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
+        }
+
+        var relative = Path.GetRelativePath(_context.BaseDirectory, path);
+        if (relative.StartsWith("..", StringComparison.Ordinal))
+        {
+            return path;
+        }
+
+        return relative.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
+    }
+
+    public string? NormalizeToRelative(string? path)
+    {
+        return path is null ? null : NormalizeToRelative(path);
     }
 
     private static string Sanitize(string input)

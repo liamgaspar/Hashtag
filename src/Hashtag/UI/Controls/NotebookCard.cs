@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Windows.Forms;
 using Hashtag.Domain;
+using Hashtag.Utils;
 
 namespace Hashtag.UI.Controls;
 
@@ -66,15 +67,37 @@ public class NotebookCard : UserControl
         _titleLabel.Text = notebook.Name;
         _updatedLabel.Text = $"Updated {notebook.UpdatedAt:g}";
 
-        if (notebook.CoverImagePath is { } cover && System.IO.File.Exists(cover))
+        var updated = false;
+        if (notebook.CoverImagePath is { Length: > 0 })
         {
-            _coverPicture.Image?.Dispose();
-            _coverPicture.Image = Image.FromFile(cover);
+            var normalizedCover = AppServices.Paths.NormalizeToRelative(notebook.CoverImagePath);
+            if (!string.Equals(normalizedCover, notebook.CoverImagePath, StringComparison.Ordinal))
+            {
+                notebook.CoverImagePath = normalizedCover;
+                updated = true;
+            }
+
+            var resolvedCover = AppServices.Paths.ResolvePath(notebook.CoverImagePath);
+            if (System.IO.File.Exists(resolvedCover))
+            {
+                _coverPicture.Image?.Dispose();
+                _coverPicture.Image = Image.FromFile(resolvedCover);
+            }
+            else
+            {
+                _coverPicture.Image?.Dispose();
+                _coverPicture.Image = null;
+            }
         }
         else
         {
             _coverPicture.Image?.Dispose();
             _coverPicture.Image = null;
+        }
+
+        if (updated)
+        {
+            AppServices.Notebooks.Update(notebook);
         }
     }
 
