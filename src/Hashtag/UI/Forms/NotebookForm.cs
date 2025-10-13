@@ -354,20 +354,17 @@ public class NotebookForm : Form
     {
         _timelinePanel.SuspendLayout();
 
+        var oldThumbs = _timelineThumbs.ToArray();
         if (_timelinePanel.Controls.Count > 0)
         {
-            var existingControls = _timelinePanel.Controls
-                .Cast<Control>()
-                .ToArray();
-
             _timelinePanel.Controls.Clear();
-
-            foreach (var control in existingControls)
-            {
-                control.Dispose();
-            }
         }
-        _timelinePanel.Controls.Clear();
+
+        foreach (var thumb in oldThumbs)
+        {
+            thumb.Dispose();
+        }
+
         _timelineThumbs.Clear();
 
         foreach (var page in pages)
