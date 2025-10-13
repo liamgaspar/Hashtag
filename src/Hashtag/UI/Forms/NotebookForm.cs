@@ -94,6 +94,10 @@ public class NotebookForm : Form
             FlatStyle = FlatStyle.Flat,
             Padding = new Padding(12, 8, 12, 8)
         };
+        _exportButton.FlatAppearance.BorderSize = 1;
+        _exportButton.FlatAppearance.BorderColor = Color.Black;
+        _exportButton.BackColor = Color.White;
+        _exportButton.ForeColor = Color.Black;
         _exportButton.Click += (_, _) => ExportNotebook();
 
         header.Controls.Add(_backButton, 0, 0);
@@ -175,12 +179,16 @@ public class NotebookForm : Form
         {
             ShowImageMargin = false
         };
-        var spreadItem = new ToolStripMenuItem("Create Spread (double page)");
+        var spreadItem = new ToolStripMenuItem("Create Spread (double page)") { Tag = PageCreationMode.Spread };
         spreadItem.Click += (_, _) => CreateSpreadPage();
-        var singlesItem = new ToolStripMenuItem("Create Two Singles");
+        var singlesItem = new ToolStripMenuItem("Create Two Singles") { Tag = PageCreationMode.TwoSingles };
         singlesItem.Click += (_, _) => CreateSinglePair();
         _newPageMenu.Items.Add(spreadItem);
         _newPageMenu.Items.Add(singlesItem);
+
+        UpdateNewPageButtonLabel();
+        UpdateNavButtonState(_prevButton);
+        UpdateNavButtonState(_nextButton);
 
         Load += (_, _) => LoadNotebook();
         Shown += (_, _) => _doublePageControl.Focus();
@@ -203,18 +211,68 @@ public class NotebookForm : Form
         return base.ProcessCmdKey(ref msg, keyData);
     }
 
-    private void ShowNewPageMenu()
+    private void ShowNewPageMenu(Control anchor)
     {
-        var preferred = _lastCreationMode;
-        foreach (ToolStripItem item in _newPageMenu.Items)
+        foreach (var item in _newPageMenu.Items.OfType<ToolStripMenuItem>())
         {
-            item.Font = item.Text.Contains("Spread")
-                ? new Font(item.Font, preferred == PageCreationMode.Spread ? FontStyle.Bold : FontStyle.Regular)
-                : new Font(item.Font, preferred == PageCreationMode.TwoSingles ? FontStyle.Bold : FontStyle.Regular);
+            if (item.Tag is PageCreationMode mode)
+            {
+                item.Checked = mode == _lastCreationMode;
+                item.Font = new Font(item.Font, mode == _lastCreationMode ? FontStyle.Bold : FontStyle.Regular);
+            }
         }
 
-        var location = _newPageButton.PointToScreen(new Point(0, _newPageButton.Height));
+        var location = anchor.PointToScreen(new Point(0, anchor.Height));
         _newPageMenu.Show(location);
+    }
+
+    private void HandleNewPageButtonClick(object? sender, EventArgs e)
+    {
+        if ((ModifierKeys & Keys.Alt) == Keys.Alt)
+        {
+            CreateSinglePair();
+            return;
+        }
+
+        if (_lastCreationMode == PageCreationMode.Spread)
+        {
+            CreateSpreadPage();
+        }
+        else
+        {
+            CreateSinglePair();
+        }
+    }
+
+    private void UpdateNewPageButtonLabel()
+    {
+        var label = _lastCreationMode == PageCreationMode.Spread ? "Spread" : "Two Singles";
+        _newPageButton.Text = $"New Page · {label}";
+    }
+
+    private void ApplySearchFilter()
+    {
+        var query = _searchBox.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            _filteredPages = new List<Page>(_pages);
+        }
+        else
+        {
+            _filteredPages = _pages
+                .Where(p =>
+                    (!string.IsNullOrWhiteSpace(p.Title) && p.Title.Contains(query, StringComparison.OrdinalIgnoreCase)) ||
+                    p.Index.ToString().Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                    p.Layout.ToString().Contains(query, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+
+        PopulateTimeline(_filteredPages);
+
+        if (_slots.Count > 0 && _currentSlotIndex < _slots.Count)
+        {
+            UpdateTimelineHighlight(_slots[_currentSlotIndex]);
+        }
     }
 
     private void LoadNotebook(Guid? focusPageId = null)
@@ -233,7 +291,7 @@ public class NotebookForm : Form
         _pages = AppServices.Pages.GetByNotebook(_notebookId).OrderBy(p => p.Index).ToList();
         _slots = BuildSlots(_pages);
 
-        PopulateTimeline();
+        ApplySearchFilter();
 
         if (focusPageId is Guid pageId)
         {
@@ -292,27 +350,17 @@ public class NotebookForm : Form
         return slots;
     }
 
-    private void PopulateTimeline()
+    private void PopulateTimeline(IEnumerable<Page> pages)
     {
         _timelinePanel.SuspendLayout();
-
-        var existingControls = _timelinePanel.Controls
-            .Cast<Control>()
-            .ToArray();
-
-        if (existingControls.Length > 0)
+        foreach (Control control in _timelinePanel.Controls)
         {
-            _timelinePanel.Controls.Clear();
-
-            foreach (var control in existingControls)
-            {
-                control.Dispose();
-            }
+            control.Dispose();
         }
-
+        _timelinePanel.Controls.Clear();
         _timelineThumbs.Clear();
 
-        foreach (var page in _pages)
+        foreach (var page in pages)
         {
             var thumb = new PageThumb();
             thumb.Bind(page);
@@ -363,11 +411,35 @@ public class NotebookForm : Form
 
     private void UpdateTimelineHighlight(PageSlot slot)
     {
+        PageThumb? activeThumb = null;
         foreach (var thumb in _timelineThumbs)
         {
             var isActive = (slot.Left is not null && thumb.Page?.Id == slot.Left.Id) ||
                            (slot.Right is not null && thumb.Page?.Id == slot.Right.Id);
             thumb.SetActive(isActive);
+            if (isActive && activeThumb is null)
+            {
+                activeThumb = thumb;
+            }
+        }
+
+        if (activeThumb is not null)
+        {
+            _timelinePanel.ScrollControlIntoView(activeThumb);
+        }
+    }
+
+    private static void UpdateNavButtonState(Button button)
+    {
+        if (button.Enabled)
+        {
+            button.BackColor = Color.Black;
+            button.ForeColor = Color.White;
+        }
+        else
+        {
+            button.BackColor = Color.FromArgb(224, 224, 224);
+            button.ForeColor = Color.FromArgb(128, 128, 128);
         }
     }
 
@@ -449,8 +521,9 @@ public class NotebookForm : Form
             }
         };
 
-        PersistNewPages(page);
         _lastCreationMode = PageCreationMode.Spread;
+        UpdateNewPageButtonLabel();
+        PersistNewPages(page);
     }
 
     private void CreateSinglePair()
@@ -461,7 +534,18 @@ public class NotebookForm : Form
             NotebookId = _notebookId,
             Title = $"Page {leftIndex + 1}",
             Index = leftIndex,
-            Layout = PageLayout.Single
+            Layout = PageLayout.Single,
+            Document = new CanvasDocument
+            {
+                Settings = new CanvasSettings
+                {
+                    CanvasWidth = 1920,
+                    CanvasHeight = 1080,
+                    SnapToGrid = true,
+                    GridSize = 20,
+                    ShowAlignmentGuides = true
+                }
+            }
         };
 
         var right = new Page
@@ -469,11 +553,23 @@ public class NotebookForm : Form
             NotebookId = _notebookId,
             Title = $"Page {leftIndex + 2}",
             Index = leftIndex + 1,
-            Layout = PageLayout.Single
+            Layout = PageLayout.Single,
+            Document = new CanvasDocument
+            {
+                Settings = new CanvasSettings
+                {
+                    CanvasWidth = 1920,
+                    CanvasHeight = 1080,
+                    SnapToGrid = true,
+                    GridSize = 20,
+                    ShowAlignmentGuides = true
+                }
+            }
         };
 
-        PersistNewPages(left, right);
         _lastCreationMode = PageCreationMode.TwoSingles;
+        UpdateNewPageButtonLabel();
+        PersistNewPages(left, right);
     }
 
     private void PersistNewPages(params Page[] pages)
