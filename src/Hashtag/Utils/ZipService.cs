@@ -99,13 +99,8 @@ public class ZipService
                 throw new InvalidOperationException($"Missing asset '{asset}' while exporting notebook.");
             }
 
-            var fileName = Path.GetFileName(absolute);
-            if (string.IsNullOrEmpty(fileName))
-            {
-                continue;
-            }
-
-            zip.CreateEntryFromFile(absolute, $"assets/{fileName}", CompressionLevel.Fastest);
+            var entryPath = $"assets/{asset.Replace(Path.DirectorySeparatorChar, '/')}";
+            zip.CreateEntryFromFile(absolute, entryPath, CompressionLevel.Fastest);
         }
 
         AddVaultMetadata(zip);
@@ -134,9 +129,13 @@ public class ZipService
 
         var assetEntries = archive.Entries
             .Where(e => e.FullName.StartsWith("assets/", StringComparison.OrdinalIgnoreCase))
-            .Select(e => new { Entry = e, FileName = Path.GetFileName(e.FullName) })
-            .Where(x => !string.IsNullOrEmpty(x.FileName))
-            .GroupBy(x => x.FileName!, StringComparer.OrdinalIgnoreCase)
+            .Select(e => new
+            {
+                Entry = e,
+                RelativePath = NormalizeArchivePath(e.FullName.Substring("assets/".Length))
+            })
+            .Where(x => !string.IsNullOrEmpty(x.RelativePath))
+            .GroupBy(x => x.RelativePath!, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First().Entry, StringComparer.OrdinalIgnoreCase);
 
         var restoredAssets = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -230,24 +229,34 @@ public class ZipService
         }
 
         var normalized = _pathService.NormalizeToRelative(path);
-        if (!string.IsNullOrWhiteSpace(normalized) && !Path.IsPathRooted(normalized) && IsVaultRelative(normalized))
+        if (string.IsNullOrWhiteSpace(normalized))
         {
-            assets.Add(NormalizeSeparators(normalized));
-            return NormalizeSeparators(normalized);
+            return normalized;
+        }
+
+        normalized = NormalizeSeparators(normalized);
+
+        if (!Path.IsPathRooted(normalized) && !normalized.StartsWith("..", StringComparison.Ordinal))
+        {
+            assets.Add(normalized);
         }
 
         return normalized;
     }
 
-    private static bool IsVaultRelative(string path)
-    {
-        var normalized = NormalizeSeparators(path);
-        return normalized.StartsWith($"vault{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase);
-    }
-
     private static string NormalizeSeparators(string path)
     {
         return path.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
+    }
+
+    private static string NormalizeArchivePath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return path;
+        }
+
+        return NormalizeSeparators(path.TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
     }
 
     private IEnumerable<string> CollectSnapshotAssets(Guid pageId)
@@ -287,20 +296,23 @@ public class ZipService
             return normalized;
         }
 
-        var fileName = Path.GetFileName(normalized);
-        if (string.IsNullOrEmpty(fileName))
+        if (!assetEntries.TryGetValue(normalized, out var entry))
         {
-            throw new InvalidOperationException($"Asset reference '{originalPath}' for {context} is invalid.");
+            var fallback = Path.GetFileName(normalized);
+            if (!string.IsNullOrEmpty(fallback) && assetEntries.TryGetValue(fallback, out var fallbackEntry))
+            {
+                entry = fallbackEntry;
+                normalized = fallback;
+            }
+            else
+            {
+                throw new InvalidOperationException($"Archive is missing asset '{normalized}' required for {context}.");
+            }
         }
 
-        if (!assetEntries.TryGetValue(fileName, out var entry))
+        if (!restoredAssets.TryGetValue(normalized, out var mappedPath))
         {
-            throw new InvalidOperationException($"Archive is missing asset '{fileName}' required for {context}.");
-        }
-
-        if (!restoredAssets.TryGetValue(fileName, out var mappedPath))
-        {
-            var destination = destinationFactory(fileName);
+            var destination = destinationFactory(normalized);
             var normalizedDestination = NormalizeSeparators(_pathService.NormalizeToRelative(destination));
             var absoluteDestination = _pathService.ResolveToAbsolute(normalizedDestination);
             Directory.CreateDirectory(Path.GetDirectoryName(absoluteDestination)!);
@@ -308,7 +320,7 @@ public class ZipService
             using var fileStream = File.Create(absoluteDestination);
             entryStream.CopyTo(fileStream);
             mappedPath = normalizedDestination;
-            restoredAssets[fileName] = mappedPath;
+            restoredAssets[normalized] = mappedPath;
         }
 
         return mappedPath;
@@ -319,9 +331,10 @@ public class ZipService
         IDictionary<string, string> restoredAssets,
         IReadOnlyDictionary<Guid, Guid> pageIdMap)
     {
-        foreach (var (fileName, entry) in assetEntries)
+        foreach (var (assetKey, entry) in assetEntries)
         {
-            if (!fileName.StartsWith("snapshot_", StringComparison.OrdinalIgnoreCase))
+            var fileName = Path.GetFileName(assetKey);
+            if (string.IsNullOrEmpty(fileName) || !fileName.StartsWith("snapshot_", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -353,7 +366,7 @@ public class ZipService
             var snapshotName = remainder[(separatorIndex + 1)..];
             var destination = _pathService.CreateSnapshotPath(newPageId, snapshotName);
             var normalizedDestination = NormalizeSeparators(_pathService.NormalizeToRelative(destination));
-            if (restoredAssets.ContainsKey(fileName))
+            if (restoredAssets.ContainsKey(assetKey))
             {
                 continue;
             }
@@ -363,7 +376,7 @@ public class ZipService
             using var entryStream = entry.Open();
             using var fileStream = File.Create(absoluteDestination);
             entryStream.CopyTo(fileStream);
-            restoredAssets[fileName] = normalizedDestination;
+            restoredAssets[assetKey] = normalizedDestination;
         }
     }
 
