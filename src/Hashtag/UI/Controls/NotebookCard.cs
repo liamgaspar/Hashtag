@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Windows.Forms;
 using Hashtag.Domain;
+using Hashtag.Utils;
 
 namespace Hashtag.UI.Controls;
 
@@ -66,16 +67,7 @@ public class NotebookCard : UserControl
         _titleLabel.Text = notebook.Name;
         _updatedLabel.Text = $"Updated {notebook.UpdatedAt:g}";
 
-        if (notebook.CoverImagePath is { } cover && System.IO.File.Exists(cover))
-        {
-            _coverPicture.Image?.Dispose();
-            _coverPicture.Image = Image.FromFile(cover);
-        }
-        else
-        {
-            _coverPicture.Image?.Dispose();
-            _coverPicture.Image = null;
-        }
+        UpdateCover(notebook.CoverImagePath);
     }
 
     protected override void OnClick(EventArgs e)
@@ -91,5 +83,21 @@ public class NotebookCard : UserControl
     {
         control.Click += (_, e) => OnClick(e);
         control.DoubleClick += (_, e) => OnClick(e);
+    }
+
+    private void UpdateCover(string? path)
+    {
+        _coverPicture.Image?.Dispose();
+        _coverPicture.Image = ImageLoader.TryLoad(path);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _coverPicture.Image?.Dispose();
+        }
+
+        base.Dispose(disposing);
     }
 }

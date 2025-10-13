@@ -1,8 +1,8 @@
 using System;
 using System.Drawing;
-using System.IO;
 using System.Windows.Forms;
 using Hashtag.Domain;
+using Hashtag.Utils;
 
 namespace Hashtag.UI.Controls;
 
@@ -66,16 +66,7 @@ public class PageThumb : UserControl
         _title.Text = $"{page.Index + 1}. {page.Title}";
         _layoutLabel.Text = page.Layout == PageLayout.Spread ? "Spread" : "Single";
 
-        if (page.ThumbnailPath is { } thumb && File.Exists(thumb))
-        {
-            _preview.Image?.Dispose();
-            _preview.Image = Image.FromFile(thumb);
-        }
-        else
-        {
-            _preview.Image?.Dispose();
-            _preview.Image = null;
-        }
+        UpdatePreview(page.ThumbnailPath);
 
         UpdateVisualState();
     }
@@ -105,5 +96,21 @@ public class PageThumb : UserControl
     {
         control.Click += (_, e) => OnClick(e);
         control.DoubleClick += (_, e) => OnClick(e);
+    }
+
+    private void UpdatePreview(string? path)
+    {
+        _preview.Image?.Dispose();
+        _preview.Image = ImageLoader.TryLoad(path);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _preview.Image?.Dispose();
+        }
+
+        base.Dispose(disposing);
     }
 }

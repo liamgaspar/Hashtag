@@ -1,8 +1,8 @@
 using System;
 using System.Drawing;
-using System.IO;
 using System.Windows.Forms;
 using Hashtag.Domain;
+using Hashtag.Utils;
 
 namespace Hashtag.UI.Controls;
 
@@ -118,6 +118,7 @@ public class DoublePageControl : UserControl
         {
             control.DoubleClick += (_, _) => ActivatePage(panel);
             control.Click += (_, _) => ActivatePage(panel);
+            control.MouseWheel += (_, e) => WheelScrolled?.Invoke(this, e.Delta);
         }
 
         Attach(panel);
@@ -139,16 +140,7 @@ public class DoublePageControl : UserControl
                 : $"Page {page.Index + 1} · {name}";
             title.AccessibleDescription = $"Page {page.Index + 1}, {page.Layout}";
 
-            if (page.ThumbnailPath is { Length: > 0 } thumb && File.Exists(thumb))
-            {
-                preview.Image?.Dispose();
-                preview.Image = Image.FromFile(thumb);
-            }
-            else
-            {
-                preview.Image?.Dispose();
-                preview.Image = null;
-            }
+            UpdatePreview(preview, page.ThumbnailPath);
         }
         else
         {
@@ -165,5 +157,23 @@ public class DoublePageControl : UserControl
         {
             PageActivated?.Invoke(this, page);
         }
+    }
+
+    private static void UpdatePreview(PictureBox preview, string? path)
+    {
+        preview.Image?.Dispose();
+        var image = ImageLoader.TryLoad(path);
+        preview.Image = image;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _leftPreview.Image?.Dispose();
+            _rightPreview.Image?.Dispose();
+        }
+
+        base.Dispose(disposing);
     }
 }

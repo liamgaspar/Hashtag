@@ -463,6 +463,10 @@ public class NotebookForm : Form
     private void PopulateTimeline(IEnumerable<Page> pages)
     {
         _timelinePanel.SuspendLayout();
+        foreach (Control control in _timelinePanel.Controls)
+        {
+            control.Dispose();
+        }
         _timelinePanel.Controls.Clear();
         _timelineThumbs.Clear();
 
