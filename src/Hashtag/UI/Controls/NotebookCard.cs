@@ -12,6 +12,9 @@ public class NotebookCard : UserControl
     private readonly Label _updatedLabel;
     private readonly PictureBox _coverPicture;
     private readonly ContextMenuStrip _contextMenu;
+    private readonly FlowLayoutPanel _actionsPanel;
+    private readonly Button _renameButton;
+    private readonly Button _deleteButton;
 
     public NotebookCard()
     {
@@ -41,6 +44,47 @@ public class NotebookCard : UserControl
             ForeColor = Color.DimGray
         };
 
+        _actionsPanel = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Bottom,
+            FlowDirection = FlowDirection.LeftToRight,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(6, 0, 6, 6)
+        };
+
+        _renameButton = new Button
+        {
+            Text = "Rename",
+            AutoSize = true,
+            Margin = new Padding(0, 4, 4, 0)
+        };
+        _renameButton.Click += (_, _) =>
+        {
+            if (Notebook is not null)
+            {
+                NotebookRenameRequested?.Invoke(this, Notebook);
+            }
+        };
+
+        _deleteButton = new Button
+        {
+            Text = "Delete",
+            AutoSize = true,
+            Margin = new Padding(0, 4, 0, 0)
+        };
+        _deleteButton.Click += (_, _) =>
+        {
+            if (Notebook is not null)
+            {
+                NotebookDeleteRequested?.Invoke(this, Notebook);
+            }
+        };
+
+        _actionsPanel.Controls.Add(_renameButton);
+        _actionsPanel.Controls.Add(_deleteButton);
+
+        Controls.Add(_actionsPanel);
         Controls.Add(_updatedLabel);
         Controls.Add(_titleLabel);
         Controls.Add(_coverPicture);
@@ -72,6 +116,9 @@ public class NotebookCard : UserControl
         _coverPicture.ContextMenuStrip = _contextMenu;
         _titleLabel.ContextMenuStrip = _contextMenu;
         _updatedLabel.ContextMenuStrip = _contextMenu;
+        _actionsPanel.ContextMenuStrip = _contextMenu;
+        _renameButton.ContextMenuStrip = _contextMenu;
+        _deleteButton.ContextMenuStrip = _contextMenu;
 
         Height = 180;
         Width = 200;
