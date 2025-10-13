@@ -76,7 +76,7 @@ public class PageThumb : UserControl
                 updated = true;
             }
 
-            var resolvedThumb = AppServices.Paths.ResolvePath(page.ThumbnailPath);
+            var resolvedThumb = AppServices.Paths.ResolveToAbsolute(page.ThumbnailPath);
             if (File.Exists(resolvedThumb))
             {
                 _preview.Image?.Dispose();

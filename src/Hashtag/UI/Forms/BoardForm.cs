@@ -131,8 +131,7 @@ public class BoardForm : Form
         AppServices.Pages.Update(_page);
 
         var thumbPath = AppServices.Paths.CreateThumbnailPath(_page.Id);
-        var resolvedThumbPath = AppServices.Paths.ResolvePath(thumbPath);
-        AppServices.Thumbnails.Generate(_page, resolvedThumbPath);
+        AppServices.Thumbnails.Generate(_page, thumbPath);
         _page.ThumbnailPath = thumbPath;
         AppServices.Pages.Update(_page);
 
@@ -235,7 +234,7 @@ public class BoardForm : Form
 
         _page.Document = _editor.ExportDocument();
         var snapshot = AppServices.Snapshots.CreateSnapshot(_page, name);
-        var snapshotPath = snapshot.AssetPath is null ? string.Empty : AppServices.Paths.ResolvePath(snapshot.AssetPath);
+        var snapshotPath = snapshot.AssetPath is null ? string.Empty : AppServices.Paths.ResolveToAbsolute(snapshot.AssetPath);
         MessageBox.Show(this, $"Snapshot saved to {snapshotPath}", "Snapshot", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 

@@ -77,7 +77,7 @@ public class NotebookCard : UserControl
                 updated = true;
             }
 
-            var resolvedCover = AppServices.Paths.ResolvePath(notebook.CoverImagePath);
+            var resolvedCover = AppServices.Paths.ResolveToAbsolute(notebook.CoverImagePath);
             if (System.IO.File.Exists(resolvedCover))
             {
                 _coverPicture.Image?.Dispose();

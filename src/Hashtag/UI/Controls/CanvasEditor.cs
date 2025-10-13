@@ -317,7 +317,7 @@ public class CanvasEditor : Control
                 image.AssetPath = normalized;
             }
 
-            var resolvedPath = AppServices.Paths.ResolvePath(image.AssetPath);
+            var resolvedPath = AppServices.Paths.ResolveToAbsolute(image.AssetPath);
             if (File.Exists(resolvedPath))
             {
                 using var img = Image.FromFile(resolvedPath);

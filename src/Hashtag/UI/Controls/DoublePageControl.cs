@@ -140,7 +140,7 @@ public class DoublePageControl : UserControl
                     updated = true;
                 }
 
-                var resolvedThumb = AppServices.Paths.ResolvePath(page.ThumbnailPath);
+                var resolvedThumb = AppServices.Paths.ResolveToAbsolute(page.ThumbnailPath);
                 if (File.Exists(resolvedThumb))
                 {
                     preview.Image?.Dispose();
