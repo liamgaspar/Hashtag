@@ -1,4 +1,5 @@
 using System;
+using System.Drawing;
 using System.Windows.Forms;
 using Hashtag.Domain;
 using Hashtag.Utils;
@@ -70,6 +71,8 @@ public class LibraryForm : Form
             var card = new NotebookCard();
             card.Bind(notebook);
             card.NotebookSelected += (_, n) => OpenNotebook(n);
+            card.NotebookRenameRequested += (_, n) => RenameNotebook(n);
+            card.NotebookDeleteRequested += (_, n) => DeleteNotebook(n);
             _libraryPanel.Controls.Add(card);
         }
 
@@ -134,5 +137,134 @@ public class LibraryForm : Form
         using var form = new NotebookForm(notebook.Id);
         form.ShowDialog(this);
         RefreshLibrary();
+    }
+
+    private void RenameNotebook(Notebook notebook)
+    {
+        var newName = PromptForText("Rename Notebook", "Notebook name:", notebook.Name, "Rename");
+        if (newName is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var trimmedName = newName.Trim();
+            if (!string.Equals(trimmedName, notebook.Name, StringComparison.Ordinal))
+            {
+                notebook.Rename(trimmedName);
+                AppServices.Notebooks.Update(notebook);
+                RefreshLibrary();
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Rename Notebook", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void DeleteNotebook(Notebook notebook)
+    {
+        var confirm = MessageBox.Show(
+            this,
+            $"Delete '{notebook.Name}' and all of its pages? This action cannot be undone.",
+            "Delete Notebook",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Warning,
+            MessageBoxDefaultButton.Button2);
+
+        if (confirm != DialogResult.Yes)
+        {
+            return;
+        }
+
+        try
+        {
+            foreach (var pageId in notebook.PageIds)
+            {
+                AppServices.Pages.Delete(pageId);
+            }
+
+            AppServices.Notebooks.Delete(notebook.Id);
+            RefreshLibrary();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Delete Notebook", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private string? PromptForText(string title, string prompt, string defaultValue, string confirmText)
+    {
+        using var dialog = new Form
+        {
+            Text = title,
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false,
+            ClientSize = new Size(400, 150)
+        };
+
+        var layout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 3,
+            Padding = new Padding(12)
+        };
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+        var promptLabel = new Label
+        {
+            Text = prompt,
+            Dock = DockStyle.Fill,
+            AutoSize = true
+        };
+
+        var input = new TextBox
+        {
+            Dock = DockStyle.Top,
+            Text = defaultValue,
+            Margin = new Padding(0, 8, 0, 8)
+        };
+
+        var buttons = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.RightToLeft,
+            AutoSize = true
+        };
+
+        var confirmButton = new Button
+        {
+            Text = confirmText,
+            DialogResult = DialogResult.OK,
+            AutoSize = true
+        };
+
+        var cancelButton = new Button
+        {
+            Text = "Cancel",
+            DialogResult = DialogResult.Cancel,
+            AutoSize = true
+        };
+
+        buttons.Controls.Add(confirmButton);
+        buttons.Controls.Add(cancelButton);
+
+        layout.Controls.Add(promptLabel, 0, 0);
+        layout.Controls.Add(input, 0, 1);
+        layout.Controls.Add(buttons, 0, 2);
+
+        dialog.Controls.Add(layout);
+        dialog.AcceptButton = confirmButton;
+        dialog.CancelButton = cancelButton;
+
+        input.SelectAll();
+
+        return dialog.ShowDialog(this) == DialogResult.OK ? input.Text : null;
     }
 }
