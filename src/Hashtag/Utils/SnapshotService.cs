@@ -1,0 +1,56 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+using Hashtag.Domain;
+
+namespace Hashtag.Utils;
+
+public class SnapshotService
+{
+    private readonly PathService _pathService;
+
+    public SnapshotService(PathService pathService)
+    {
+        _pathService = pathService;
+    }
+
+    public Snapshot CreateSnapshot(Page page, string name)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+
+        var snapshot = new Snapshot
+        {
+            PageId = page.Id,
+            Name = name
+        };
+
+        var path = _pathService.CreateSnapshotPath(page.Id, name);
+        snapshot.AssetPath = path;
+
+        var options = new JsonSerializerOptions
+        {
+            WriteIndented = true,
+        };
+        options.TypeInfoResolverChain.Insert(0, new DefaultJsonTypeInfoResolver());
+
+        var json = JsonSerializer.Serialize(page.Document, options);
+
+        File.WriteAllText(path, json);
+        return snapshot;
+    }
+
+    public CanvasDocument RestoreSnapshot(Snapshot snapshot)
+    {
+        if (snapshot.AssetPath is null)
+        {
+            throw new InvalidOperationException("Snapshot does not contain serialized data.");
+        }
+
+        var json = File.ReadAllText(snapshot.AssetPath);
+        var options = new JsonSerializerOptions();
+        options.TypeInfoResolverChain.Insert(0, new DefaultJsonTypeInfoResolver());
+        return JsonSerializer.Deserialize<CanvasDocument>(json, options) ?? new CanvasDocument();
+    }
+}
