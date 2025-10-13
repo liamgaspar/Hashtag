@@ -13,6 +13,9 @@ public class NotebookCard : UserControl
 
     public NotebookCard()
     {
+        DoubleBuffered = true;
+        BackColor = SystemColors.Control;
+
         _coverPicture = new PictureBox
         {
             Dock = DockStyle.Top,
@@ -47,6 +50,10 @@ public class NotebookCard : UserControl
 
         MouseEnter += (_, _) => BackColor = Color.AliceBlue;
         MouseLeave += (_, _) => BackColor = SystemColors.Control;
+
+        AttachClickRelay(_coverPicture);
+        AttachClickRelay(_titleLabel);
+        AttachClickRelay(_updatedLabel);
     }
 
     public Notebook? Notebook { get; private set; }
@@ -66,6 +73,7 @@ public class NotebookCard : UserControl
         }
         else
         {
+            _coverPicture.Image?.Dispose();
             _coverPicture.Image = null;
         }
     }
@@ -77,5 +85,11 @@ public class NotebookCard : UserControl
         {
             NotebookSelected?.Invoke(this, Notebook);
         }
+    }
+
+    private void AttachClickRelay(Control control)
+    {
+        control.Click += (_, e) => OnClick(e);
+        control.DoubleClick += (_, e) => OnClick(e);
     }
 }

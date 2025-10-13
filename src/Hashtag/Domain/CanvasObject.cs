@@ -106,7 +106,9 @@ public enum ShapeKind
     Rectangle,
     Ellipse,
     Triangle,
-    Line
+    Line,
+    Arrow,
+    StickyNote
 }
 
 public class ShapeCanvasObject : CanvasObject

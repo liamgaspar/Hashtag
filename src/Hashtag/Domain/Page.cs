@@ -25,6 +25,8 @@ public class Page
 
     public int Index { get; set; }
 
+    public PageLayout Layout { get; set; } = PageLayout.Single;
+
     public string? ThumbnailPath { get; set; }
 
     public string? BackgroundAssetPath { get; set; }
