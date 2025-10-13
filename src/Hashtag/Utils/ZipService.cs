@@ -37,7 +37,7 @@ public class ZipService
                 _notebookRepository.Update(notebook);
             }
 
-            var coverPath = _pathService.ResolvePath(notebook.CoverImagePath);
+            var coverPath = _pathService.ResolveToAbsolute(notebook.CoverImagePath);
             if (File.Exists(coverPath))
             {
                 var coverName = Path.GetFileName(coverPath);
@@ -96,7 +96,7 @@ public class ZipService
             }
 
             var destination = _pathService.CreateAssetPath(fileName);
-            var resolvedDestination = _pathService.ResolvePath(destination);
+            var resolvedDestination = _pathService.ResolveToAbsolute(destination);
             using var entryStream = entry.Open();
             using var fileStream = File.Create(resolvedDestination);
             entryStream.CopyTo(fileStream);

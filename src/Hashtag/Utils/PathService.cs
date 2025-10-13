@@ -33,7 +33,7 @@ public class PathService
         return NormalizeToRelative(absolute);
     }
 
-    public string ResolvePath(string path)
+    public string ResolveToAbsolute(string path)
     {
         if (string.IsNullOrWhiteSpace(path))
         {
@@ -43,6 +43,11 @@ public class PathService
         return Path.IsPathRooted(path)
             ? Path.GetFullPath(path)
             : Path.GetFullPath(Path.Combine(_context.BaseDirectory, path));
+    }
+
+    public string? ResolveToAbsolute(string? path)
+    {
+        return path is null ? null : ResolveToAbsolute(path);
     }
 
     public string NormalizeToRelative(string path)

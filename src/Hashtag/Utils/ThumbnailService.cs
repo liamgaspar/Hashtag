@@ -15,7 +15,7 @@ public class ThumbnailService
         _pathService = pathService;
     }
 
-    public void Generate(Page page, string filePath)
+    public void Generate(Page page, string relativePath)
     {
         ArgumentNullException.ThrowIfNull(page);
 
@@ -23,7 +23,7 @@ public class ThumbnailService
         using var graphics = Graphics.FromImage(bitmap);
         graphics.Clear(Color.FromArgb(page.Document.Settings.BackgroundColorArgb));
 
-        var destination = _pathService.ResolvePath(filePath);
+        var destination = _pathService.ResolveToAbsolute(relativePath);
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
 
         foreach (var obj in page.Document.Objects)
@@ -45,7 +45,7 @@ public class ThumbnailService
                         image.AssetPath = normalizedAsset;
                     }
 
-                    var assetPath = _pathService.ResolvePath(image.AssetPath);
+                    var assetPath = _pathService.ResolveToAbsolute(image.AssetPath);
                     if (File.Exists(assetPath))
                     {
                         using (var img = Image.FromFile(assetPath))

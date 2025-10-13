@@ -20,7 +20,7 @@ public class AssetService
         }
 
         var destination = _pathService.CreateAssetPath(sourceFile);
-        var absoluteDestination = _pathService.ResolvePath(destination);
+        var absoluteDestination = _pathService.ResolveToAbsolute(destination);
         File.Copy(sourceFile, absoluteDestination, overwrite: true);
         return destination;
     }

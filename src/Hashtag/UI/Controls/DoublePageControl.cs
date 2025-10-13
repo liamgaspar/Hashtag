@@ -141,7 +141,38 @@ public class DoublePageControl : UserControl
                 : $"Page {page.Index + 1} · {name}";
             title.AccessibleDescription = $"Page {page.Index + 1}, {page.Layout}";
 
-            UpdatePreview(preview, page.ThumbnailPath);
+            var updated = false;
+            if (page.ThumbnailPath is { Length: > 0 })
+            {
+                var normalizedThumb = AppServices.Paths.NormalizeToRelative(page.ThumbnailPath);
+                if (!string.Equals(normalizedThumb, page.ThumbnailPath, StringComparison.Ordinal))
+                {
+                    page.ThumbnailPath = normalizedThumb;
+                    updated = true;
+                }
+
+                var resolvedThumb = AppServices.Paths.ResolveToAbsolute(page.ThumbnailPath);
+                if (File.Exists(resolvedThumb))
+                {
+                    preview.Image?.Dispose();
+                    preview.Image = Image.FromFile(resolvedThumb);
+                }
+                else
+                {
+                    preview.Image?.Dispose();
+                    preview.Image = null;
+                }
+            }
+            else
+            {
+                preview.Image?.Dispose();
+                preview.Image = null;
+            }
+
+            if (updated)
+            {
+                AppServices.Pages.Update(page);
+            }
         }
         else
         {

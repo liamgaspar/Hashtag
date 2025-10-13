@@ -38,7 +38,7 @@ public class SnapshotService
 
         var json = JsonSerializer.Serialize(page.Document, options);
 
-        var destination = _pathService.ResolvePath(normalized);
+        var destination = _pathService.ResolveToAbsolute(normalized);
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
         File.WriteAllText(destination, json);
         return snapshot;
@@ -57,7 +57,7 @@ public class SnapshotService
             snapshot.AssetPath = normalized;
         }
 
-        var source = _pathService.ResolvePath(snapshot.AssetPath);
+        var source = _pathService.ResolveToAbsolute(snapshot.AssetPath);
         var json = File.ReadAllText(source);
         var options = new JsonSerializerOptions();
         options.TypeInfoResolverChain.Insert(0, new DefaultJsonTypeInfoResolver());
