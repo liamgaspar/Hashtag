@@ -296,12 +296,12 @@ public class NotebookForm : Form
     {
         _timelinePanel.SuspendLayout();
 
-        var existingControls = _timelinePanel.Controls
-            .Cast<Control>()
-            .ToArray();
-
-        if (existingControls.Length > 0)
+        if (_timelinePanel.Controls.Count > 0)
         {
+            var existingControls = _timelinePanel.Controls
+                .Cast<Control>()
+                .ToArray();
+
             _timelinePanel.Controls.Clear();
 
             foreach (var control in existingControls)
