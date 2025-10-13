@@ -353,9 +353,19 @@ public class NotebookForm : Form
     private void PopulateTimeline(IEnumerable<Page> pages)
     {
         _timelinePanel.SuspendLayout();
-        foreach (Control control in _timelinePanel.Controls)
+
+        if (_timelinePanel.Controls.Count > 0)
         {
-            control.Dispose();
+            var existingControls = _timelinePanel.Controls
+                .Cast<Control>()
+                .ToArray();
+
+            _timelinePanel.Controls.Clear();
+
+            foreach (var control in existingControls)
+            {
+                control.Dispose();
+            }
         }
         _timelinePanel.Controls.Clear();
         _timelineThumbs.Clear();
