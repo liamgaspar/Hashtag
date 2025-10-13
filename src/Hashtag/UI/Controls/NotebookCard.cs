@@ -1,0 +1,81 @@
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+using Hashtag.Domain;
+
+namespace Hashtag.UI.Controls;
+
+public class NotebookCard : UserControl
+{
+    private readonly Label _titleLabel;
+    private readonly Label _updatedLabel;
+    private readonly PictureBox _coverPicture;
+
+    public NotebookCard()
+    {
+        _coverPicture = new PictureBox
+        {
+            Dock = DockStyle.Top,
+            Height = 120,
+            SizeMode = PictureBoxSizeMode.Zoom,
+            BackColor = Color.FromArgb(240, 240, 240)
+        };
+
+        _titleLabel = new Label
+        {
+            Dock = DockStyle.Top,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Font = new Font(Font, FontStyle.Bold),
+            Padding = new Padding(8, 4, 8, 0)
+        };
+
+        _updatedLabel = new Label
+        {
+            Dock = DockStyle.Top,
+            Padding = new Padding(8, 0, 8, 8),
+            ForeColor = Color.DimGray
+        };
+
+        Controls.Add(_updatedLabel);
+        Controls.Add(_titleLabel);
+        Controls.Add(_coverPicture);
+
+        Height = 180;
+        Width = 200;
+        Margin = new Padding(10);
+        Cursor = Cursors.Hand;
+
+        MouseEnter += (_, _) => BackColor = Color.AliceBlue;
+        MouseLeave += (_, _) => BackColor = SystemColors.Control;
+    }
+
+    public Notebook? Notebook { get; private set; }
+
+    public event EventHandler<Notebook>? NotebookSelected;
+
+    public void Bind(Notebook notebook)
+    {
+        Notebook = notebook;
+        _titleLabel.Text = notebook.Name;
+        _updatedLabel.Text = $"Updated {notebook.UpdatedAt:g}";
+
+        if (notebook.CoverImagePath is { } cover && System.IO.File.Exists(cover))
+        {
+            _coverPicture.Image?.Dispose();
+            _coverPicture.Image = Image.FromFile(cover);
+        }
+        else
+        {
+            _coverPicture.Image = null;
+        }
+    }
+
+    protected override void OnClick(EventArgs e)
+    {
+        base.OnClick(e);
+        if (Notebook is not null)
+        {
+            NotebookSelected?.Invoke(this, Notebook);
+        }
+    }
+}
