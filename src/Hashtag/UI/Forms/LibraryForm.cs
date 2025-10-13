@@ -90,7 +90,16 @@ public class LibraryForm : Form
         {
             NotebookId = notebook.Id,
             Title = "Cover",
-            Index = 0
+            Index = 0,
+            Layout = PageLayout.Spread,
+            Document = new CanvasDocument
+            {
+                Settings = new CanvasSettings
+                {
+                    CanvasWidth = 3840,
+                    CanvasHeight = 1080
+                }
+            }
         };
 
         AppServices.Pages.Add(firstPage);

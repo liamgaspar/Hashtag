@@ -1,6 +1,6 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
+using System.Drawing;
+using System.IO;
 using System.Windows.Forms;
 using Hashtag.Domain;
 
@@ -8,38 +8,162 @@ namespace Hashtag.UI.Controls;
 
 public class DoublePageControl : UserControl
 {
-    private readonly FlowLayoutPanel _panel;
-    private readonly List<PageThumb> _thumbs = new();
+    private readonly TableLayoutPanel _layout;
+    private readonly Panel _leftPanel;
+    private readonly Panel _rightPanel;
+    private readonly PictureBox _leftPreview;
+    private readonly PictureBox _rightPreview;
+    private readonly Label _leftTitle;
+    private readonly Label _rightTitle;
+    private Page? _leftPage;
+    private Page? _rightPage;
 
     public DoublePageControl()
     {
-        _panel = new FlowLayoutPanel
+        DoubleBuffered = true;
+        TabStop = true;
+        BackColor = Color.White;
+
+        _layout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            AutoScroll = true,
-            WrapContents = true
+            ColumnCount = 2,
+            RowCount = 1,
+            Padding = new Padding(24),
+            BackColor = Color.White
         };
+        _layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+        _layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
 
-        Controls.Add(_panel);
+        _leftPanel = CreatePagePanel(out _leftPreview, out _leftTitle, "Left page");
+        _rightPanel = CreatePagePanel(out _rightPreview, out _rightTitle, "Right page");
+
+        _layout.Controls.Add(_leftPanel, 0, 0);
+        _layout.Controls.Add(_rightPanel, 1, 0);
+
+        Controls.Add(_layout);
+
+        SetStyle(ControlStyles.Selectable, true);
     }
 
-    public event EventHandler<Page>? PageSelected;
+    public event EventHandler<Page>? PageActivated;
 
-    public void BindPages(IEnumerable<Page> pages)
+    public event EventHandler<int>? WheelScrolled;
+
+    public void ShowPages(Page? left, Page? right, bool isSpread)
     {
-        _panel.SuspendLayout();
-        _panel.Controls.Clear();
-        _thumbs.Clear();
+        _leftPage = left;
+        _rightPage = right;
 
-        foreach (var page in pages.OrderBy(p => p.Index))
+        _layout.SuspendLayout();
+        ConfigurePanel(_leftPanel, _leftPreview, _leftTitle, _leftPage, isSpread ? "Spread" : "Left page");
+
+        if (isSpread)
         {
-            var thumb = new PageThumb();
-            thumb.Bind(page);
-            thumb.PageSelected += (_, p) => PageSelected?.Invoke(this, p);
-            _thumbs.Add(thumb);
-            _panel.Controls.Add(thumb);
+            _layout.SetColumnSpan(_leftPanel, 2);
+            _rightPanel.Visible = false;
+            ConfigurePanel(_rightPanel, _rightPreview, _rightTitle, null, string.Empty);
+        }
+        else
+        {
+            _layout.SetColumnSpan(_leftPanel, 1);
+            _rightPanel.Visible = true;
+            ConfigurePanel(_rightPanel, _rightPreview, _rightTitle, _rightPage, "Right page");
         }
 
-        _panel.ResumeLayout();
+        _layout.ResumeLayout();
+        Invalidate();
+    }
+
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        base.OnMouseWheel(e);
+        WheelScrolled?.Invoke(this, e.Delta);
+    }
+
+    private Panel CreatePagePanel(out PictureBox preview, out Label title, string accessibleName)
+    {
+        var panel = new Panel
+        {
+            Dock = DockStyle.Fill,
+            Margin = new Padding(12),
+            Padding = new Padding(16),
+            BackColor = Color.White,
+            BorderStyle = BorderStyle.FixedSingle,
+            AccessibleName = accessibleName,
+            Cursor = Cursors.Hand
+        };
+
+        title = new Label
+        {
+            Dock = DockStyle.Top,
+            Height = 32,
+            Font = new Font("Times New Roman", 16f, FontStyle.Bold),
+            TextAlign = ContentAlignment.MiddleLeft,
+            Cursor = Cursors.Hand
+        };
+
+        preview = new PictureBox
+        {
+            Dock = DockStyle.Fill,
+            SizeMode = PictureBoxSizeMode.Zoom,
+            BackColor = Color.White,
+            Cursor = Cursors.Hand
+        };
+
+        panel.Controls.Add(preview);
+        panel.Controls.Add(title);
+
+        void Attach(Control control)
+        {
+            control.DoubleClick += (_, _) => ActivatePage(panel);
+            control.Click += (_, _) => ActivatePage(panel);
+        }
+
+        Attach(panel);
+        Attach(preview);
+        Attach(title);
+
+        return panel;
+    }
+
+    private void ConfigurePanel(Panel panel, PictureBox preview, Label title, Page? page, string slotTitle)
+    {
+        panel.Tag = page;
+
+        if (page is not null)
+        {
+            var name = string.IsNullOrWhiteSpace(page.Title) ? $"Page {page.Index + 1}" : page.Title;
+            title.Text = page.Layout == PageLayout.Spread
+                ? $"Spread {page.Index + 1} · {name}"
+                : $"Page {page.Index + 1} · {name}";
+            title.AccessibleDescription = $"Page {page.Index + 1}, {page.Layout}";
+
+            if (page.ThumbnailPath is { Length: > 0 } thumb && File.Exists(thumb))
+            {
+                preview.Image?.Dispose();
+                preview.Image = Image.FromFile(thumb);
+            }
+            else
+            {
+                preview.Image?.Dispose();
+                preview.Image = null;
+            }
+        }
+        else
+        {
+            preview.Image?.Dispose();
+            title.Text = string.IsNullOrWhiteSpace(slotTitle) ? "Empty" : slotTitle;
+            title.AccessibleDescription = "Empty page slot";
+            preview.Image = null;
+        }
+    }
+
+    private void ActivatePage(Panel panel)
+    {
+        if (panel.Tag is Page page)
+        {
+            PageActivated?.Invoke(this, page);
+        }
     }
 }

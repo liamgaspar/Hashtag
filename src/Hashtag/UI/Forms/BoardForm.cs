@@ -2,8 +2,8 @@ using System;
 using System.Drawing;
 using System.Windows.Forms;
 using Hashtag.Domain;
-using Hashtag.Utils;
 using Hashtag.UI.Controls;
+using Hashtag.Utils;
 
 namespace Hashtag.UI.Forms;
 
@@ -21,6 +21,7 @@ public class BoardForm : Form
     private readonly Button _snapshotButton;
     private readonly Button _exportImageButton;
     private readonly CheckBox _snapToGridCheck;
+    private readonly ContextMenuStrip _shapeMenu;
 
     public BoardForm(Guid pageId)
     {
@@ -29,6 +30,7 @@ public class BoardForm : Form
         Width = 1200;
         Height = 800;
         StartPosition = FormStartPosition.CenterParent;
+        KeyPreview = true;
 
         _editor = new CanvasEditor
         {
@@ -39,7 +41,7 @@ public class BoardForm : Form
         _undoButton = CreateButton("Undo", (_, _) => _editor.Undo());
         _redoButton = CreateButton("Redo", (_, _) => _editor.Redo());
         _addTextButton = CreateButton("Add Text", (_, _) => AddText());
-        _addShapeButton = CreateButton("Add Shape", (_, _) => AddShape());
+        _addShapeButton = CreateButton("Add Shape", (_, _) => ShowShapeMenu());
         _importImageButton = CreateButton("Import Image", (_, _) => ImportImage());
         _snapshotButton = CreateButton("Snapshot", (_, _) => CreateSnapshot());
         _exportImageButton = CreateButton("Export PNG", (_, _) => ExportImage());
@@ -51,6 +53,13 @@ public class BoardForm : Form
             Checked = true
         };
         _snapToGridCheck.CheckedChanged += (_, _) => ToggleSnap();
+
+        _shapeMenu = new ContextMenuStrip { ShowImageMargin = false };
+        AddShapeMenuItem("Rectangle", ShapeKind.Rectangle);
+        AddShapeMenuItem("Ellipse", ShapeKind.Ellipse);
+        AddShapeMenuItem("Line", ShapeKind.Line);
+        AddShapeMenuItem("Arrow", ShapeKind.Arrow);
+        AddShapeMenuItem("Sticky note", ShapeKind.StickyNote);
 
         var toolbar = new FlowLayoutPanel
         {
@@ -77,6 +86,8 @@ public class BoardForm : Form
         Controls.Add(toolbar);
 
         Load += (_, _) => LoadPage();
+        Shown += (_, _) => _editor.Focus();
+        KeyDown += BoardForm_KeyDown;
     }
 
     private Button CreateButton(string text, EventHandler onClick)
@@ -133,30 +144,49 @@ public class BoardForm : Form
 
     private void AddText()
     {
-        var text = Prompt("Enter text", "Text");
-        if (text is null)
-        {
-            return;
-        }
-
         var obj = new TextCanvasObject
         {
-            Text = text,
-            Width = 320,
-            Height = 120,
-            ZIndex = _editor.Document.Objects.Count
+            Text = string.Empty,
+            Width = 360,
+            Height = 180,
+            X = 220,
+            Y = 220,
+            ZIndex = _editor.Document.Objects.Count,
+            FontFamily = "Times New Roman",
+            FontSize = 20f
         };
         _editor.Add(obj);
+        _editor.BeginTextEdit(obj);
     }
 
-    private void AddShape()
+    private void ShowShapeMenu()
+    {
+        var location = _addShapeButton.PointToScreen(new Point(0, _addShapeButton.Height));
+        _shapeMenu.Show(location);
+    }
+
+    private void AddShapeMenuItem(string text, ShapeKind kind)
+    {
+        var item = new ToolStripMenuItem(text);
+        item.Click += (_, _) => CreateShape(kind);
+        _shapeMenu.Items.Add(item);
+    }
+
+    private void CreateShape(ShapeKind kind)
     {
         var obj = new ShapeCanvasObject
         {
-            Width = 200,
-            Height = 200,
-            ZIndex = _editor.Document.Objects.Count
+            Shape = kind,
+            Width = kind is ShapeKind.Line or ShapeKind.Arrow ? 320 : 220,
+            Height = kind is ShapeKind.Line or ShapeKind.Arrow ? 12 : 220,
+            X = 200,
+            Y = 200,
+            ZIndex = _editor.Document.Objects.Count,
+            FillColorArgb = kind == ShapeKind.StickyNote ? unchecked((int)0xFFFFF5A5) : unchecked((int)0xFFD3D3D3),
+            StrokeColorArgb = unchecked((int)0xFF000000),
+            StrokeWidth = kind is ShapeKind.Line or ShapeKind.Arrow ? 4f : 2f
         };
+
         _editor.Add(obj);
     }
 
@@ -170,11 +200,16 @@ public class BoardForm : Form
         if (dialog.ShowDialog(this) == DialogResult.OK)
         {
             var assetPath = AppServices.Assets.ImportAsset(dialog.FileName);
+            using var image = Image.FromFile(dialog.FileName);
+            const float maxDimension = 640f;
+            var scale = Math.Min(1f, maxDimension / Math.Max(image.Width, image.Height));
             var obj = new ImageCanvasObject
             {
                 AssetPath = assetPath,
-                Width = 320,
-                Height = 240,
+                Width = Math.Max(60f, (float)(image.Width * scale)),
+                Height = Math.Max(60f, (float)(image.Height * scale)),
+                X = 180,
+                Y = 180,
                 ZIndex = _editor.Document.Objects.Count
             };
             _editor.Add(obj);
@@ -219,6 +254,20 @@ public class BoardForm : Form
         var document = _editor.Document;
         document.Settings = document.Settings with { SnapToGrid = _snapToGridCheck.Checked };
         _editor.LoadDocument(document);
+    }
+
+    private void BoardForm_KeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.KeyCode == Keys.Delete)
+        {
+            _editor.DeleteSelected();
+            e.Handled = true;
+        }
+        else if (e.KeyCode == Keys.Escape)
+        {
+            Close();
+            e.Handled = true;
+        }
     }
 
     private static string? Prompt(string text, string caption)

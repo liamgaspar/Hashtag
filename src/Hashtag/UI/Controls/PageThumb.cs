@@ -10,9 +10,13 @@ public class PageThumb : UserControl
 {
     private readonly PictureBox _preview;
     private readonly Label _title;
+    private readonly Label _layoutLabel;
+    private bool _isActive;
 
     public PageThumb()
     {
+        DoubleBuffered = true;
+
         _preview = new PictureBox
         {
             Dock = DockStyle.Fill,
@@ -24,16 +28,32 @@ public class PageThumb : UserControl
         {
             Dock = DockStyle.Bottom,
             TextAlign = ContentAlignment.MiddleCenter,
-            Height = 28
+            Height = 28,
+            Font = new Font("Times New Roman", 12f, FontStyle.Regular)
+        };
+
+        _layoutLabel = new Label
+        {
+            Dock = DockStyle.Top,
+            TextAlign = ContentAlignment.MiddleCenter,
+            Height = 20,
+            ForeColor = Color.DimGray
         };
 
         Controls.Add(_preview);
+        Controls.Add(_layoutLabel);
         Controls.Add(_title);
 
         Height = 160;
         Width = 140;
         Margin = new Padding(6);
         Cursor = Cursors.Hand;
+        BackColor = Color.White;
+
+        AttachClickRelay(this);
+        AttachClickRelay(_preview);
+        AttachClickRelay(_title);
+        AttachClickRelay(_layoutLabel);
     }
 
     public Page? Page { get; private set; }
@@ -44,6 +64,7 @@ public class PageThumb : UserControl
     {
         Page = page;
         _title.Text = $"{page.Index + 1}. {page.Title}";
+        _layoutLabel.Text = page.Layout == PageLayout.Spread ? "Spread" : "Single";
 
         if (page.ThumbnailPath is { } thumb && File.Exists(thumb))
         {
@@ -52,8 +73,11 @@ public class PageThumb : UserControl
         }
         else
         {
+            _preview.Image?.Dispose();
             _preview.Image = null;
         }
+
+        UpdateVisualState();
     }
 
     protected override void OnClick(EventArgs e)
@@ -63,5 +87,23 @@ public class PageThumb : UserControl
         {
             PageSelected?.Invoke(this, Page);
         }
+    }
+
+    public void SetActive(bool isActive)
+    {
+        _isActive = isActive;
+        UpdateVisualState();
+    }
+
+    private void UpdateVisualState()
+    {
+        BackColor = _isActive ? Color.FromArgb(235, 243, 255) : Color.White;
+        BorderStyle = _isActive ? BorderStyle.FixedSingle : BorderStyle.None;
+    }
+
+    private void AttachClickRelay(Control control)
+    {
+        control.Click += (_, e) => OnClick(e);
+        control.DoubleClick += (_, e) => OnClick(e);
     }
 }
