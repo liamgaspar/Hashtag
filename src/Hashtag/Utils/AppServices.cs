@@ -34,7 +34,7 @@ public static class AppServices
 
     public static PathService Paths => _paths ??= new PathService(Context);
 
-    public static ThumbnailService Thumbnails => _thumbnails ??= new ThumbnailService();
+    public static ThumbnailService Thumbnails => _thumbnails ??= new ThumbnailService(Paths);
 
     public static AssetService Assets => _assets ??= new AssetService(Paths);
 

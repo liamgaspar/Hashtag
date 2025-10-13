@@ -3,6 +3,7 @@ using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
 using Hashtag.Domain;
+using Hashtag.Utils;
 
 namespace Hashtag.UI.Controls;
 
@@ -65,15 +66,37 @@ public class PageThumb : UserControl
         _title.Text = $"{page.Index + 1}. {page.Title}";
         _layoutLabel.Text = page.Layout == PageLayout.Spread ? "Spread" : "Single";
 
-        if (page.ThumbnailPath is { } thumb && File.Exists(thumb))
+        var updated = false;
+        if (page.ThumbnailPath is { Length: > 0 })
         {
-            _preview.Image?.Dispose();
-            _preview.Image = Image.FromFile(thumb);
+            var normalizedThumb = AppServices.Paths.NormalizeToRelative(page.ThumbnailPath);
+            if (!string.Equals(normalizedThumb, page.ThumbnailPath, StringComparison.Ordinal))
+            {
+                page.ThumbnailPath = normalizedThumb;
+                updated = true;
+            }
+
+            var resolvedThumb = AppServices.Paths.ResolvePath(page.ThumbnailPath);
+            if (File.Exists(resolvedThumb))
+            {
+                _preview.Image?.Dispose();
+                _preview.Image = Image.FromFile(resolvedThumb);
+            }
+            else
+            {
+                _preview.Image?.Dispose();
+                _preview.Image = null;
+            }
         }
         else
         {
             _preview.Image?.Dispose();
             _preview.Image = null;
+        }
+
+        if (updated)
+        {
+            AppServices.Pages.Update(page);
         }
 
         UpdateVisualState();
