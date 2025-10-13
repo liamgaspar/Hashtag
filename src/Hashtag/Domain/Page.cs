@@ -7,7 +7,6 @@ namespace Hashtag.Domain;
 /// <summary>
 /// Represents a single canvas page inside a notebook.
 /// </summary>
-[BsonIgnoreExtraElements]
 public class Page
 {
     public Page()

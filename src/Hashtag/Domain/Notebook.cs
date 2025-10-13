@@ -7,7 +7,6 @@ namespace Hashtag.Domain;
 /// <summary>
 /// Represents a notebook that groups pages together.
 /// </summary>
-[BsonIgnoreExtraElements]
 public class Notebook
 {
     private readonly List<Guid> _pageIds = new();
@@ -34,7 +33,6 @@ public class Notebook
 
     public IReadOnlyList<Guid> PageIds => _pageIds;
 
-    [BsonField("pages")]
     public List<Guid> PageIdsWritable
     {
         get => new(_pageIds);
