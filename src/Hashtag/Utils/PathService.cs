@@ -40,9 +40,14 @@ public class PathService
             return path;
         }
 
-        return Path.IsPathRooted(path)
-            ? Path.GetFullPath(path)
-            : Path.GetFullPath(Path.Combine(_context.BaseDirectory, path));
+        if (Path.IsPathRooted(path))
+        {
+            return Path.GetFullPath(path);
+        }
+
+        var relative = NormalizeToRelative(path);
+        var combined = Path.Combine(_context.VaultDirectory, relative);
+        return Path.GetFullPath(combined);
     }
 
     public string? ResolveToAbsolute(string? path)
@@ -57,23 +62,43 @@ public class PathService
             return path;
         }
 
-        if (!Path.IsPathRooted(path))
+        path = path.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
+
+        var vaultFull = Path.GetFullPath(_context.VaultDirectory);
+        var vaultRoot = vaultFull + Path.DirectorySeparatorChar;
+
+        if (Path.IsPathRooted(path))
         {
-            return path.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
+            var absolute = Path.GetFullPath(path);
+            if (!absolute.StartsWith(vaultRoot, StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(absolute.TrimEnd(Path.DirectorySeparatorChar), vaultFull, StringComparison.OrdinalIgnoreCase))
+            {
+                return absolute;
+            }
+
+            var relative = Path.GetRelativePath(vaultFull, absolute);
+            return NormalizeSeparators(relative);
         }
 
-        var relative = Path.GetRelativePath(_context.BaseDirectory, path);
-        if (relative.StartsWith("..", StringComparison.Ordinal))
+        // Handle legacy entries relative to the base directory (e.g. "vault/asset.png").
+        var combinedFromBase = Path.GetFullPath(Path.Combine(_context.BaseDirectory, path));
+        if (combinedFromBase.StartsWith(vaultRoot, StringComparison.OrdinalIgnoreCase))
         {
-            return path;
+            var relative = Path.GetRelativePath(vaultFull, combinedFromBase);
+            return NormalizeSeparators(relative);
         }
 
-        return relative.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
+        return NormalizeSeparators(path);
     }
 
     public string? NormalizeToRelative(string? path)
     {
         return path is null ? null : NormalizeToRelative(path);
+    }
+
+    private static string NormalizeSeparators(string value)
+    {
+        return value.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
     }
 
     private static string Sanitize(string input)

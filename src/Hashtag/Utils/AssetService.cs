@@ -19,9 +19,9 @@ public class AssetService
             throw new FileNotFoundException("File does not exist", sourceFile);
         }
 
-        var destination = _pathService.CreateAssetPath(sourceFile);
-        var absoluteDestination = _pathService.ResolveToAbsolute(destination);
+        var relativeDestination = _pathService.CreateAssetPath(sourceFile);
+        var absoluteDestination = _pathService.ResolveToAbsolute(relativeDestination);
         File.Copy(sourceFile, absoluteDestination, overwrite: true);
-        return destination;
+        return relativeDestination;
     }
 }
