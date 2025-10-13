@@ -4,8 +4,6 @@ using System.Text.Json.Serialization;
 
 namespace Hashtag.Domain;
 
-[BsonDiscriminator(RootClass = true)]
-[BsonKnownTypes(typeof(TextCanvasObject), typeof(ImageCanvasObject), typeof(ShapeCanvasObject))]
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "$type")]
 [JsonDerivedType(typeof(TextCanvasObject), "text")]
 [JsonDerivedType(typeof(ImageCanvasObject), "image")]
