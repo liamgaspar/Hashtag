@@ -23,7 +23,8 @@ public class ThumbnailService
         using var graphics = Graphics.FromImage(bitmap);
         graphics.Clear(Color.FromArgb(page.Document.Settings.BackgroundColorArgb));
 
-        var destination = _pathService.ResolveToAbsolute(relativePath);
+        var vaultRelativePath = _pathService.NormalizeToRelative(relativePath);
+        var destination = _pathService.ResolveToAbsolute(vaultRelativePath);
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
 
         foreach (var obj in page.Document.Objects)

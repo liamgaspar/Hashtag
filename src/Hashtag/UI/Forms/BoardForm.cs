@@ -132,7 +132,7 @@ public class BoardForm : Form
 
         var thumbPath = AppServices.Paths.CreateThumbnailPath(_page.Id);
         AppServices.Thumbnails.Generate(_page, thumbPath);
-        _page.ThumbnailPath = thumbPath;
+        _page.ThumbnailPath = AppServices.Paths.NormalizeToRelative(thumbPath);
         AppServices.Pages.Update(_page);
 
         var notebook = AppServices.Notebooks.Get(_page.NotebookId);
@@ -202,13 +202,13 @@ public class BoardForm : Form
 
         if (dialog.ShowDialog(this) == DialogResult.OK)
         {
-            var assetPath = AppServices.Assets.ImportAsset(dialog.FileName);
+            var relativeAssetPath = AppServices.Paths.NormalizeToRelative(AppServices.Assets.ImportAsset(dialog.FileName));
             using var image = Image.FromFile(dialog.FileName);
             const float maxDimension = 640f;
             var scale = Math.Min(1f, maxDimension / Math.Max(image.Width, image.Height));
             var obj = new ImageCanvasObject
             {
-                AssetPath = assetPath,
+                AssetPath = relativeAssetPath,
                 Width = Math.Max(60f, (float)(image.Width * scale)),
                 Height = Math.Max(60f, (float)(image.Height * scale)),
                 X = 180,
@@ -248,6 +248,16 @@ public class BoardForm : Form
             if (!string.Equals(normalizedThumb, page.ThumbnailPath, StringComparison.Ordinal))
             {
                 page.ThumbnailPath = normalizedThumb;
+                updated = true;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(page.BackgroundAssetPath))
+        {
+            var normalizedBackground = AppServices.Paths.NormalizeToRelative(page.BackgroundAssetPath);
+            if (!string.Equals(normalizedBackground, page.BackgroundAssetPath, StringComparison.Ordinal))
+            {
+                page.BackgroundAssetPath = normalizedBackground;
                 updated = true;
             }
         }

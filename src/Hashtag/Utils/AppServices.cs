@@ -28,9 +28,9 @@ public static class AppServices
         }
     }
 
-    public static INotebookRepository Notebooks => _notebooks ??= new NotebookRepository(Context);
+    public static INotebookRepository Notebooks => _notebooks ??= new NotebookRepository(Context, Paths);
 
-    public static IPageRepository Pages => _pages ??= new PageRepository(Context);
+    public static IPageRepository Pages => _pages ??= new PageRepository(Context, Paths);
 
     public static PathService Paths => _paths ??= new PathService(Context);
 
