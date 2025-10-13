@@ -57,7 +57,7 @@ public class NotebookRepository : INotebookRepository
     {
         if (!string.IsNullOrWhiteSpace(notebook.CoverImagePath))
         {
-            notebook.CoverImagePath = _pathService.NormalizeToRelative(notebook.CoverImagePath);
+            notebook.CoverImagePath = _pathService.ToRelative(notebook.CoverImagePath);
         }
 
         return notebook;
@@ -69,7 +69,7 @@ public class NotebookRepository : INotebookRepository
 
         if (!string.IsNullOrWhiteSpace(notebook.CoverImagePath))
         {
-            var normalized = _pathService.NormalizeToRelative(notebook.CoverImagePath);
+            var normalized = _pathService.ToRelative(notebook.CoverImagePath);
             if (!string.Equals(normalized, notebook.CoverImagePath, StringComparison.Ordinal))
             {
                 notebook.CoverImagePath = normalized;

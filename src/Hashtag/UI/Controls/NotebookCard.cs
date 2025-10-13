@@ -148,14 +148,14 @@ public class NotebookCard : UserControl
         var updated = false;
         if (notebook.CoverImagePath is { Length: > 0 })
         {
-            var normalizedCover = AppServices.Paths.NormalizeToRelative(notebook.CoverImagePath);
+            var normalizedCover = AppServices.Paths.ToRelative(notebook.CoverImagePath);
             if (!string.Equals(normalizedCover, notebook.CoverImagePath, StringComparison.Ordinal))
             {
                 notebook.CoverImagePath = normalizedCover;
                 updated = true;
             }
 
-            var resolvedCover = AppServices.Paths.ResolveToAbsolute(notebook.CoverImagePath);
+            var resolvedCover = AppServices.Paths.ToAbsolute(notebook.CoverImagePath);
             if (System.IO.File.Exists(resolvedCover))
             {
                 _coverPicture.Image?.Dispose();

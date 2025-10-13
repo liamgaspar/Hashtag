@@ -311,13 +311,13 @@ public class CanvasEditor : Control
     {
         if (!string.IsNullOrEmpty(image.AssetPath))
         {
-            var normalized = AppServices.Paths.NormalizeToRelative(image.AssetPath);
+            var normalized = AppServices.Paths.ToRelative(image.AssetPath);
             if (!string.Equals(normalized, image.AssetPath, StringComparison.Ordinal))
             {
                 image.AssetPath = normalized;
             }
 
-            var resolvedPath = AppServices.Paths.ResolveToAbsolute(image.AssetPath);
+            var resolvedPath = AppServices.Paths.ToAbsolute(image.AssetPath);
             if (File.Exists(resolvedPath))
             {
                 using var img = Image.FromFile(resolvedPath);

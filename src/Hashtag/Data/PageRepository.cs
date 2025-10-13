@@ -90,7 +90,7 @@ public class PageRepository : IPageRepository
 
         if (!string.IsNullOrWhiteSpace(page.ThumbnailPath))
         {
-            var normalizedThumb = _pathService.NormalizeToRelative(page.ThumbnailPath);
+            var normalizedThumb = _pathService.ToRelative(page.ThumbnailPath);
             if (!string.Equals(normalizedThumb, page.ThumbnailPath, StringComparison.Ordinal))
             {
                 page.ThumbnailPath = normalizedThumb;
@@ -100,7 +100,7 @@ public class PageRepository : IPageRepository
 
         if (!string.IsNullOrWhiteSpace(page.BackgroundAssetPath))
         {
-            var normalizedBackground = _pathService.NormalizeToRelative(page.BackgroundAssetPath);
+            var normalizedBackground = _pathService.ToRelative(page.BackgroundAssetPath);
             if (!string.Equals(normalizedBackground, page.BackgroundAssetPath, StringComparison.Ordinal))
             {
                 page.BackgroundAssetPath = normalizedBackground;
@@ -115,7 +115,7 @@ public class PageRepository : IPageRepository
                 continue;
             }
 
-            var normalizedAsset = _pathService.NormalizeToRelative(image.AssetPath);
+            var normalizedAsset = _pathService.ToRelative(image.AssetPath);
             if (!string.Equals(normalizedAsset, image.AssetPath, StringComparison.Ordinal))
             {
                 image.AssetPath = normalizedAsset;

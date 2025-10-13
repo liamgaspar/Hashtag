@@ -27,7 +27,7 @@ public class SnapshotService
         };
 
         var path = _pathService.CreateSnapshotPath(page.Id, name);
-        var relativePath = _pathService.NormalizeToRelative(path);
+        var relativePath = _pathService.ToRelative(path);
         snapshot.AssetPath = relativePath;
 
         var options = new JsonSerializerOptions
@@ -38,7 +38,7 @@ public class SnapshotService
 
         var json = JsonSerializer.Serialize(page.Document, options);
 
-        var destination = _pathService.ResolveToAbsolute(relativePath);
+        var destination = _pathService.ToAbsolute(relativePath);
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
         File.WriteAllText(destination, json);
         return snapshot;
@@ -51,10 +51,10 @@ public class SnapshotService
             throw new InvalidOperationException("Snapshot does not contain serialized data.");
         }
 
-        var relativePath = _pathService.NormalizeToRelative(snapshot.AssetPath);
+        var relativePath = _pathService.ToRelative(snapshot.AssetPath);
         snapshot.AssetPath = relativePath;
 
-        var source = _pathService.ResolveToAbsolute(relativePath);
+        var source = _pathService.ToAbsolute(relativePath);
         var json = File.ReadAllText(source);
         var options = new JsonSerializerOptions();
         options.TypeInfoResolverChain.Insert(0, new DefaultJsonTypeInfoResolver());

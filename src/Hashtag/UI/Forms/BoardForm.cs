@@ -132,7 +132,7 @@ public class BoardForm : Form
 
         var thumbPath = AppServices.Paths.CreateThumbnailPath(_page.Id);
         AppServices.Thumbnails.Generate(_page, thumbPath);
-        _page.ThumbnailPath = AppServices.Paths.NormalizeToRelative(thumbPath);
+        _page.ThumbnailPath = AppServices.Paths.ToRelative(thumbPath);
         AppServices.Pages.Update(_page);
 
         var notebook = AppServices.Notebooks.Get(_page.NotebookId);
@@ -202,7 +202,7 @@ public class BoardForm : Form
 
         if (dialog.ShowDialog(this) == DialogResult.OK)
         {
-            var relativeAssetPath = AppServices.Paths.NormalizeToRelative(AppServices.Assets.ImportAsset(dialog.FileName));
+            var relativeAssetPath = AppServices.Paths.ToRelative(AppServices.Assets.ImportAsset(dialog.FileName));
             using var image = Image.FromFile(dialog.FileName);
             const float maxDimension = 640f;
             var scale = Math.Min(1f, maxDimension / Math.Max(image.Width, image.Height));
@@ -234,7 +234,7 @@ public class BoardForm : Form
 
         _page.Document = _editor.ExportDocument();
         var snapshot = AppServices.Snapshots.CreateSnapshot(_page, name);
-        var snapshotPath = snapshot.AssetPath is null ? string.Empty : AppServices.Paths.ResolveToAbsolute(snapshot.AssetPath);
+        var snapshotPath = snapshot.AssetPath is null ? string.Empty : AppServices.Paths.ToAbsolute(snapshot.AssetPath);
         MessageBox.Show(this, $"Snapshot saved to {snapshotPath}", "Snapshot", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
@@ -244,7 +244,7 @@ public class BoardForm : Form
 
         if (!string.IsNullOrWhiteSpace(page.ThumbnailPath))
         {
-            var normalizedThumb = AppServices.Paths.NormalizeToRelative(page.ThumbnailPath);
+            var normalizedThumb = AppServices.Paths.ToRelative(page.ThumbnailPath);
             if (!string.Equals(normalizedThumb, page.ThumbnailPath, StringComparison.Ordinal))
             {
                 page.ThumbnailPath = normalizedThumb;
@@ -254,7 +254,7 @@ public class BoardForm : Form
 
         if (!string.IsNullOrWhiteSpace(page.BackgroundAssetPath))
         {
-            var normalizedBackground = AppServices.Paths.NormalizeToRelative(page.BackgroundAssetPath);
+            var normalizedBackground = AppServices.Paths.ToRelative(page.BackgroundAssetPath);
             if (!string.Equals(normalizedBackground, page.BackgroundAssetPath, StringComparison.Ordinal))
             {
                 page.BackgroundAssetPath = normalizedBackground;
@@ -269,7 +269,7 @@ public class BoardForm : Form
                 continue;
             }
 
-            var normalizedAsset = AppServices.Paths.NormalizeToRelative(image.AssetPath);
+            var normalizedAsset = AppServices.Paths.ToRelative(image.AssetPath);
             if (!string.Equals(normalizedAsset, image.AssetPath, StringComparison.Ordinal))
             {
                 image.AssetPath = normalizedAsset;
