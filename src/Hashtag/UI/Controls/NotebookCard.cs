@@ -11,6 +11,7 @@ public class NotebookCard : UserControl
     private readonly Label _titleLabel;
     private readonly Label _updatedLabel;
     private readonly PictureBox _coverPicture;
+    private readonly ContextMenuStrip _contextMenu;
 
     public NotebookCard()
     {
@@ -44,6 +45,34 @@ public class NotebookCard : UserControl
         Controls.Add(_titleLabel);
         Controls.Add(_coverPicture);
 
+        _contextMenu = new ContextMenuStrip();
+        var renameItem = new ToolStripMenuItem("Rename Notebook");
+        renameItem.Click += (_, _) =>
+        {
+            if (Notebook is not null)
+            {
+                NotebookRenameRequested?.Invoke(this, Notebook);
+            }
+        };
+        var deleteItem = new ToolStripMenuItem("Delete Notebook");
+        deleteItem.Click += (_, _) =>
+        {
+            if (Notebook is not null)
+            {
+                NotebookDeleteRequested?.Invoke(this, Notebook);
+            }
+        };
+        _contextMenu.Items.AddRange(new ToolStripItem[]
+        {
+            renameItem,
+            deleteItem
+        });
+
+        ContextMenuStrip = _contextMenu;
+        _coverPicture.ContextMenuStrip = _contextMenu;
+        _titleLabel.ContextMenuStrip = _contextMenu;
+        _updatedLabel.ContextMenuStrip = _contextMenu;
+
         Height = 180;
         Width = 200;
         Margin = new Padding(10);
@@ -60,6 +89,8 @@ public class NotebookCard : UserControl
     public Notebook? Notebook { get; private set; }
 
     public event EventHandler<Notebook>? NotebookSelected;
+    public event EventHandler<Notebook>? NotebookRenameRequested;
+    public event EventHandler<Notebook>? NotebookDeleteRequested;
 
     public void Bind(Notebook notebook)
     {
