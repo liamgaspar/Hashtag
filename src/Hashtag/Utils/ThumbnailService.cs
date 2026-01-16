@@ -6,13 +6,18 @@ using Hashtag.Domain;
 
 namespace Hashtag.Utils;
 
-public class ThumbnailService
+public class ThumbnailService : IThumbnailService
 {
-    private readonly PathService _pathService;
+    private readonly IPathService _pathService;
 
-    public ThumbnailService(PathService pathService)
+    public ThumbnailService(IPathService pathService)
     {
         _pathService = pathService;
+    }
+
+    public Task GenerateAsync(Page page, string relativePath, CancellationToken cancellationToken = default)
+    {
+        return Task.Run(() => Generate(page, relativePath), cancellationToken);
     }
 
     public void Generate(Page page, string relativePath)

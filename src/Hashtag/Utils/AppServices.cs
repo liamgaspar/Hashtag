@@ -1,44 +1,52 @@
 using System;
+using Hashtag.AppConfig;
 using Hashtag.Data;
 
 namespace Hashtag.Utils;
 
+/// <summary>
+/// Provides access to application services via the DI container.
+/// This class serves as a bridge for Windows Forms components that cannot use constructor injection.
+/// </summary>
 public static class AppServices
 {
-    private static LiteDbContext? _context;
-    private static INotebookRepository? _notebooks;
-    private static IPageRepository? _pages;
-    private static PathService? _paths;
-    private static ThumbnailService? _thumbnails;
-    private static AssetService? _assets;
-    private static SnapshotService? _snapshots;
-    private static ZipService? _zip;
+    /// <summary>
+    /// Gets the LiteDB context from the DI container.
+    /// </summary>
+    public static LiteDbContext Context => ServiceLocator.GetRequiredService<LiteDbContext>();
 
-    public static LiteDbContext Context
-    {
-        get
-        {
-            if (_context is null)
-            {
-                _context = new LiteDbContext();
-                AppDomain.CurrentDomain.ProcessExit += (_, _) => _context.Dispose();
-            }
+    /// <summary>
+    /// Gets the notebook repository from the DI container.
+    /// </summary>
+    public static INotebookRepository Notebooks => ServiceLocator.GetRequiredService<INotebookRepository>();
 
-            return _context;
-        }
-    }
+    /// <summary>
+    /// Gets the page repository from the DI container.
+    /// </summary>
+    public static IPageRepository Pages => ServiceLocator.GetRequiredService<IPageRepository>();
 
-    public static INotebookRepository Notebooks => _notebooks ??= new NotebookRepository(Context, Paths);
+    /// <summary>
+    /// Gets the path service from the DI container.
+    /// </summary>
+    public static IPathService Paths => ServiceLocator.GetRequiredService<IPathService>();
 
-    public static IPageRepository Pages => _pages ??= new PageRepository(Context, Paths);
+    /// <summary>
+    /// Gets the thumbnail service from the DI container.
+    /// </summary>
+    public static IThumbnailService Thumbnails => ServiceLocator.GetRequiredService<IThumbnailService>();
 
-    public static PathService Paths => _paths ??= new PathService(Context);
+    /// <summary>
+    /// Gets the asset service from the DI container.
+    /// </summary>
+    public static IAssetService Assets => ServiceLocator.GetRequiredService<IAssetService>();
 
-    public static ThumbnailService Thumbnails => _thumbnails ??= new ThumbnailService(Paths);
+    /// <summary>
+    /// Gets the snapshot service from the DI container.
+    /// </summary>
+    public static ISnapshotService Snapshots => ServiceLocator.GetRequiredService<ISnapshotService>();
 
-    public static AssetService Assets => _assets ??= new AssetService(Paths);
-
-    public static SnapshotService Snapshots => _snapshots ??= new SnapshotService(Paths);
-
-    public static ZipService Zip => _zip ??= new ZipService(Notebooks, Pages, Paths);
+    /// <summary>
+    /// Gets the ZIP service from the DI container.
+    /// </summary>
+    public static IZipService Zip => ServiceLocator.GetRequiredService<IZipService>();
 }

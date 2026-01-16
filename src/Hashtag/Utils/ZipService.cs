@@ -9,17 +9,27 @@ using Hashtag.Domain;
 
 namespace Hashtag.Utils;
 
-public class ZipService
+public class ZipService : IZipService
 {
     private readonly INotebookRepository _notebookRepository;
     private readonly IPageRepository _pageRepository;
-    private readonly PathService _pathService;
+    private readonly IPathService _pathService;
 
-    public ZipService(INotebookRepository notebookRepository, IPageRepository pageRepository, PathService pathService)
+    public ZipService(INotebookRepository notebookRepository, IPageRepository pageRepository, IPathService pathService)
     {
         _notebookRepository = notebookRepository;
         _pageRepository = pageRepository;
         _pathService = pathService;
+    }
+
+    public Task ExportNotebookAsync(Guid notebookId, string destination, CancellationToken cancellationToken = default)
+    {
+        return Task.Run(() => ExportNotebook(notebookId, destination), cancellationToken);
+    }
+
+    public Task<Guid> ImportNotebookAsync(string source, CancellationToken cancellationToken = default)
+    {
+        return Task.Run(() => ImportNotebook(source), cancellationToken);
     }
 
     public void ExportNotebook(Guid notebookId, string destination)

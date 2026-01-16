@@ -7,7 +7,7 @@ using Hashtag.Domain;
 
 namespace Hashtag.Utils;
 
-public class PathService
+public class PathService : IPathService
 {
     private readonly LiteDbContext _context;
     private readonly string _vaultFullPath;
