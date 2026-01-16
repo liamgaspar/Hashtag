@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.IO;
 using System.Windows.Forms;
 using Hashtag.Domain;
 using Hashtag.Utils;
@@ -21,7 +22,7 @@ public class PageThumb : UserControl
         {
             Dock = DockStyle.Fill,
             SizeMode = PictureBoxSizeMode.Zoom,
-            BackColor = Color.White
+            BackColor = Theme.CardBackground
         };
 
         _title = new Label
@@ -29,7 +30,8 @@ public class PageThumb : UserControl
             Dock = DockStyle.Bottom,
             TextAlign = ContentAlignment.MiddleCenter,
             Height = 28,
-            Font = new Font("Times New Roman", 12f, FontStyle.Regular)
+            Font = Theme.BodyFont,
+            ForeColor = Theme.TextPrimary
         };
 
         _layoutLabel = new Label
@@ -37,26 +39,19 @@ public class PageThumb : UserControl
             Dock = DockStyle.Top,
             TextAlign = ContentAlignment.MiddleCenter,
             Height = 20,
-            ForeColor = Color.DimGray
-        };
-
-        _layoutLabel = new Label
-        {
-            Dock = DockStyle.Top,
-            TextAlign = ContentAlignment.MiddleCenter,
-            Height = 20,
-            ForeColor = Color.DimGray
+            Font = Theme.SmallFont,
+            ForeColor = Theme.TextMuted
         };
 
         Controls.Add(_preview);
         Controls.Add(_layoutLabel);
         Controls.Add(_title);
 
-        Height = 160;
-        Width = 140;
+        Height = Theme.ThumbnailSize.Height;
+        Width = Theme.ThumbnailSize.Width;
         Margin = new Padding(6);
         Cursor = Cursors.Hand;
-        BackColor = Color.White;
+        BackColor = Theme.CardBackground;
 
         AttachClickRelay(this);
         AttachClickRelay(_preview);
@@ -127,7 +122,7 @@ public class PageThumb : UserControl
 
     private void UpdateVisualState()
     {
-        BackColor = _isActive ? Color.FromArgb(235, 243, 255) : Color.White;
+        BackColor = _isActive ? Theme.BackgroundSelected : Theme.CardBackground;
         BorderStyle = _isActive ? BorderStyle.FixedSingle : BorderStyle.None;
     }
 
@@ -135,12 +130,6 @@ public class PageThumb : UserControl
     {
         control.Click += (_, e) => OnClick(e);
         control.DoubleClick += (_, e) => OnClick(e);
-    }
-
-    private void UpdatePreview(string? path)
-    {
-        _preview.Image?.Dispose();
-        _preview.Image = ImageLoader.TryLoad(path);
     }
 
     protected override void Dispose(bool disposing)

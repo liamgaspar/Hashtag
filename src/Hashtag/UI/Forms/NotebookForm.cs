@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using Hashtag.Domain;
 using Hashtag.UI.Controls;
@@ -20,9 +21,11 @@ public class NotebookForm : Form
     private readonly Guid _notebookId;
     private Notebook? _notebook;
     private List<Page> _pages = new();
+    private List<Page> _filteredPages = new();
     private List<PageSlot> _slots = new();
     private readonly DoublePageControl _doublePageControl;
     private readonly FlowLayoutPanel _timelinePanel;
+    private readonly TextBox _searchBox;
     private readonly Label _titleLabel;
     private readonly Label _pageIndicator;
     private readonly Button _prevButton;
@@ -31,6 +34,7 @@ public class NotebookForm : Form
     private readonly Button _newPageButton;
     private readonly Button _exportButton;
     private readonly Button _backButton;
+    private readonly Panel _loadingOverlay;
     private int _currentSlotIndex;
     private readonly List<PageThumb> _timelineThumbs = new();
     private static PageCreationMode _lastCreationMode = PageCreationMode.Spread;
@@ -42,19 +46,44 @@ public class NotebookForm : Form
         Height = 820;
         StartPosition = FormStartPosition.CenterParent;
         Text = "Notebook";
-        Font = new Font("Segoe UI", 10f, FontStyle.Regular);
+        Font = Theme.BodyFont;
         KeyPreview = true;
+        BackColor = Theme.Background;
+
+        // Loading overlay
+        _loadingOverlay = new Panel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = Color.FromArgb(200, Theme.Background),
+            Visible = false
+        };
+        var loadingLabel = new Label
+        {
+            Text = "Loading...",
+            AutoSize = true,
+            Font = Theme.SubtitleFont,
+            ForeColor = Theme.TextSecondary
+        };
+        _loadingOverlay.Controls.Add(loadingLabel);
+        _loadingOverlay.Resize += (_, _) =>
+        {
+            loadingLabel.Location = new Point(
+                (_loadingOverlay.Width - loadingLabel.Width) / 2,
+                (_loadingOverlay.Height - loadingLabel.Height) / 2);
+        };
 
         var header = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
             Height = 64,
-            ColumnCount = 5,
+            ColumnCount = 6,
             Padding = new Padding(16, 12, 16, 12),
+            BackColor = Theme.BackgroundAlt
         };
         header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
@@ -66,45 +95,52 @@ public class NotebookForm : Form
         };
         _backButton.FlatAppearance.BorderSize = 0;
         _backButton.Click += (_, _) => Close();
+        Theme.ApplyButtonStyle(_backButton);
 
         _titleLabel = new Label
         {
             Text = "Notebook",
             AutoSize = true,
-            Font = new Font("Segoe UI", 14f, FontStyle.Bold),
+            Font = Theme.TitleFont,
+            ForeColor = Theme.TextPrimary,
             Dock = DockStyle.Fill,
             TextAlign = ContentAlignment.MiddleLeft,
             Padding = new Padding(12, 0, 0, 0)
         };
 
+        _searchBox = new TextBox
+        {
+            Width = 200,
+            PlaceholderText = "Search pages...",
+            Font = Theme.BodyFont,
+            BorderStyle = BorderStyle.FixedSingle
+        };
+        _searchBox.TextChanged += (_, _) => ApplySearchFilter();
+
         _newPageButton = new Button
         {
             Text = "New Page",
             AutoSize = true,
-            FlatStyle = FlatStyle.Flat,
             Padding = new Padding(12, 8, 12, 8)
         };
-        _newPageButton.FlatAppearance.BorderColor = Color.Black;
-        _newPageButton.Click += (_, e) => ShowNewPageMenu();
+        Theme.ApplyButtonStyle(_newPageButton, isPrimary: true);
+        _newPageButton.Click += (_, _) => ShowNewPageMenu(_newPageButton);
 
         _exportButton = new Button
         {
             Text = "Export ZIP",
             AutoSize = true,
-            FlatStyle = FlatStyle.Flat,
             Padding = new Padding(12, 8, 12, 8)
         };
-        _exportButton.FlatAppearance.BorderSize = 1;
-        _exportButton.FlatAppearance.BorderColor = Color.Black;
-        _exportButton.BackColor = Color.White;
-        _exportButton.ForeColor = Color.Black;
-        _exportButton.Click += (_, _) => ExportNotebook();
+        Theme.ApplyButtonStyle(_exportButton);
+        _exportButton.Click += async (_, _) => await ExportNotebookAsync();
 
         header.Controls.Add(_backButton, 0, 0);
         header.Controls.Add(_titleLabel, 1, 0);
-        header.Controls.Add(new Panel { Dock = DockStyle.Fill }, 2, 0);
-        header.Controls.Add(_newPageButton, 3, 0);
-        header.Controls.Add(_exportButton, 4, 0);
+        header.Controls.Add(_searchBox, 2, 0);
+        header.Controls.Add(new Panel { Dock = DockStyle.Fill }, 3, 0);
+        header.Controls.Add(_newPageButton, 4, 0);
+        header.Controls.Add(_exportButton, 5, 0);
 
         _doublePageControl = new DoublePageControl
         {
@@ -120,7 +156,8 @@ public class NotebookForm : Form
             FlowDirection = FlowDirection.LeftToRight,
             AutoScroll = true,
             Padding = new Padding(16),
-            WrapContents = false
+            WrapContents = false,
+            BackColor = Theme.BackgroundPanel
         };
 
         var navigationPanel = new FlowLayoutPanel
@@ -128,30 +165,33 @@ public class NotebookForm : Form
             Dock = DockStyle.Fill,
             FlowDirection = FlowDirection.LeftToRight,
             AutoSize = true,
-            Padding = new Padding(16, 0, 16, 16)
+            Padding = new Padding(16, 0, 16, 16),
+            BackColor = Theme.BackgroundPanel
         };
 
         _prevButton = new Button
         {
             Text = "◀ Previous",
-            AutoSize = true,
-            FlatStyle = FlatStyle.Flat
+            AutoSize = true
         };
+        Theme.ApplyButtonStyle(_prevButton);
         _prevButton.Click += (_, _) => GoToPreviousSlot();
 
         _pageIndicator = new Label
         {
             AutoSize = true,
             TextAlign = ContentAlignment.MiddleCenter,
-            Padding = new Padding(12, 6, 12, 6)
+            Padding = new Padding(12, 6, 12, 6),
+            ForeColor = Theme.TextSecondary,
+            Font = Theme.BodyFont
         };
 
         _nextButton = new Button
         {
             Text = "Next ▶",
-            AutoSize = true,
-            FlatStyle = FlatStyle.Flat
+            AutoSize = true
         };
+        Theme.ApplyButtonStyle(_nextButton);
         _nextButton.Click += (_, _) => GoToNextSlot();
 
         navigationPanel.Controls.Add(_prevButton);
@@ -163,7 +203,8 @@ public class NotebookForm : Form
             Dock = DockStyle.Bottom,
             Height = 180,
             RowCount = 2,
-            ColumnCount = 1
+            ColumnCount = 1,
+            BackColor = Theme.BackgroundPanel
         };
         footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
         footer.RowStyles.Add(new RowStyle(SizeType.Percent, 70f));
@@ -171,18 +212,20 @@ public class NotebookForm : Form
         footer.Controls.Add(_timelinePanel, 0, 0);
         footer.Controls.Add(navigationPanel, 0, 1);
 
+        Controls.Add(_loadingOverlay);
         Controls.Add(_doublePageControl);
         Controls.Add(footer);
         Controls.Add(header);
+        _loadingOverlay.BringToFront();
 
         _newPageMenu = new ContextMenuStrip
         {
             ShowImageMargin = false
         };
         var spreadItem = new ToolStripMenuItem("Create Spread (double page)") { Tag = PageCreationMode.Spread };
-        spreadItem.Click += (_, _) => CreateSpreadPage();
+        spreadItem.Click += async (_, _) => await CreateSpreadPageAsync();
         var singlesItem = new ToolStripMenuItem("Create Two Singles") { Tag = PageCreationMode.TwoSingles };
-        singlesItem.Click += (_, _) => CreateSinglePair();
+        singlesItem.Click += async (_, _) => await CreateSinglePairAsync();
         _newPageMenu.Items.Add(spreadItem);
         _newPageMenu.Items.Add(singlesItem);
 
@@ -190,7 +233,7 @@ public class NotebookForm : Form
         UpdateNavButtonState(_prevButton);
         UpdateNavButtonState(_nextButton);
 
-        Load += (_, _) => LoadNotebook();
+        Load += async (_, _) => await LoadNotebookAsync();
         Shown += (_, _) => _doublePageControl.Focus();
     }
 
@@ -226,24 +269,6 @@ public class NotebookForm : Form
         _newPageMenu.Show(location);
     }
 
-    private void HandleNewPageButtonClick(object? sender, EventArgs e)
-    {
-        if ((ModifierKeys & Keys.Alt) == Keys.Alt)
-        {
-            CreateSinglePair();
-            return;
-        }
-
-        if (_lastCreationMode == PageCreationMode.Spread)
-        {
-            CreateSpreadPage();
-        }
-        else
-        {
-            CreateSinglePair();
-        }
-    }
-
     private void UpdateNewPageButtonLabel()
     {
         var label = _lastCreationMode == PageCreationMode.Spread ? "Spread" : "Two Singles";
@@ -275,39 +300,54 @@ public class NotebookForm : Form
         }
     }
 
-    private void LoadNotebook(Guid? focusPageId = null)
+    private void ShowLoading(bool show)
     {
-        _notebook = AppServices.Notebooks.Get(_notebookId);
-        if (_notebook is null)
+        _loadingOverlay.Visible = show;
+        _loadingOverlay.BringToFront();
+    }
+
+    private async Task LoadNotebookAsync(Guid? focusPageId = null)
+    {
+        ShowLoading(true);
+        try
         {
-            MessageBox.Show(this, "Notebook not found", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            Close();
-            return;
-        }
-
-        Text = _notebook.Name;
-        _titleLabel.Text = _notebook.Name;
-
-        _pages = AppServices.Pages.GetByNotebook(_notebookId).OrderBy(p => p.Index).ToList();
-        _slots = BuildSlots(_pages);
-
-        ApplySearchFilter();
-
-        if (focusPageId is Guid pageId)
-        {
-            var slotIndex = FindSlotIndex(pageId);
-            if (slotIndex >= 0)
+            _notebook = await AppServices.Notebooks.GetAsync(_notebookId);
+            if (_notebook is null)
             {
-                _currentSlotIndex = slotIndex;
+                MessageBox.Show(this, "Notebook not found", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
             }
-        }
 
-        if (_currentSlotIndex >= _slots.Count)
+            Text = _notebook.Name;
+            _titleLabel.Text = _notebook.Name;
+
+            var pages = await AppServices.Pages.GetByNotebookAsync(_notebookId);
+            _pages = pages.OrderBy(p => p.Index).ToList();
+            _slots = BuildSlots(_pages);
+
+            ApplySearchFilter();
+
+            if (focusPageId is Guid pageId)
+            {
+                var slotIndex = FindSlotIndex(pageId);
+                if (slotIndex >= 0)
+                {
+                    _currentSlotIndex = slotIndex;
+                }
+            }
+
+            if (_currentSlotIndex >= _slots.Count)
+            {
+                _currentSlotIndex = Math.Max(0, _slots.Count - 1);
+            }
+
+            DisplayCurrentSlot();
+        }
+        finally
         {
-            _currentSlotIndex = Math.Max(0, _slots.Count - 1);
+            ShowLoading(false);
         }
-
-        DisplayCurrentSlot();
     }
 
     private static List<PageSlot> BuildSlots(IEnumerable<Page> pages)
@@ -437,13 +477,13 @@ public class NotebookForm : Form
     {
         if (button.Enabled)
         {
-            button.BackColor = Color.Black;
-            button.ForeColor = Color.White;
+            button.BackColor = Theme.Primary;
+            button.ForeColor = Theme.TextOnPrimary;
         }
         else
         {
-            button.BackColor = Color.FromArgb(224, 224, 224);
-            button.ForeColor = Color.FromArgb(128, 128, 128);
+            button.BackColor = Theme.Border;
+            button.ForeColor = Theme.TextMuted;
         }
     }
 
@@ -504,7 +544,7 @@ public class NotebookForm : Form
         DisplayCurrentSlot();
     }
 
-    private void CreateSpreadPage()
+    private async Task CreateSpreadPageAsync()
     {
         var page = new Page
         {
@@ -527,10 +567,10 @@ public class NotebookForm : Form
 
         _lastCreationMode = PageCreationMode.Spread;
         UpdateNewPageButtonLabel();
-        PersistNewPages(page);
+        await PersistNewPagesAsync(page);
     }
 
-    private void CreateSinglePair()
+    private async Task CreateSinglePairAsync()
     {
         var leftIndex = _pages.Count;
         var left = new Page
@@ -573,34 +613,42 @@ public class NotebookForm : Form
 
         _lastCreationMode = PageCreationMode.TwoSingles;
         UpdateNewPageButtonLabel();
-        PersistNewPages(left, right);
+        await PersistNewPagesAsync(left, right);
     }
 
-    private void PersistNewPages(params Page[] pages)
+    private async Task PersistNewPagesAsync(params Page[] pages)
     {
-        foreach (var page in pages)
+        ShowLoading(true);
+        try
         {
-            AppServices.Pages.Add(page);
-            _notebook?.AddPage(page);
-        }
+            foreach (var page in pages)
+            {
+                await AppServices.Pages.AddAsync(page);
+                _notebook?.AddPage(page);
+            }
 
-        if (_notebook is not null)
+            if (_notebook is not null)
+            {
+                await AppServices.Notebooks.UpdateAsync(_notebook);
+            }
+
+            var focusPage = pages.LastOrDefault();
+            await LoadNotebookAsync(focusPage?.Id);
+        }
+        finally
         {
-            AppServices.Notebooks.Update(_notebook);
+            ShowLoading(false);
         }
-
-        var focusPage = pages.LastOrDefault();
-        LoadNotebook(focusPage?.Id);
     }
 
     private void OpenPage(Page page)
     {
         using var board = new BoardForm(page.Id);
         board.ShowDialog(this);
-        LoadNotebook(page.Id);
+        _ = LoadNotebookAsync(page.Id);
     }
 
-    private void ExportNotebook()
+    private async Task ExportNotebookAsync()
     {
         using var dialog = new SaveFileDialog
         {
@@ -610,8 +658,16 @@ public class NotebookForm : Form
 
         if (dialog.ShowDialog(this) == DialogResult.OK)
         {
-            AppServices.Zip.ExportNotebook(_notebookId, dialog.FileName);
-            MessageBox.Show(this, "Export completed", "Export", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            ShowLoading(true);
+            try
+            {
+                await AppServices.Zip.ExportNotebookAsync(_notebookId, dialog.FileName);
+                MessageBox.Show(this, "Export completed", "Export", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            finally
+            {
+                ShowLoading(false);
+            }
         }
     }
 

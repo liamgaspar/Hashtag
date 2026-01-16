@@ -23,7 +23,7 @@ public class DoublePageControl : UserControl
     {
         DoubleBuffered = true;
         TabStop = true;
-        BackColor = Color.White;
+        BackColor = Theme.BackgroundAlt;
 
         _layout = new TableLayoutPanel
         {
@@ -31,7 +31,7 @@ public class DoublePageControl : UserControl
             ColumnCount = 2,
             RowCount = 1,
             Padding = new Padding(24),
-            BackColor = Color.White
+            BackColor = Theme.BackgroundAlt
         };
         _layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
         _layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
@@ -89,7 +89,7 @@ public class DoublePageControl : UserControl
             Dock = DockStyle.Fill,
             Margin = new Padding(12),
             Padding = new Padding(16),
-            BackColor = Color.White,
+            BackColor = Theme.CardBackground,
             BorderStyle = BorderStyle.FixedSingle,
             AccessibleName = accessibleName,
             Cursor = Cursors.Hand
@@ -99,7 +99,8 @@ public class DoublePageControl : UserControl
         {
             Dock = DockStyle.Top,
             Height = 32,
-            Font = new Font("Times New Roman", 16f, FontStyle.Bold),
+            Font = Theme.TitleFont,
+            ForeColor = Theme.TextPrimary,
             TextAlign = ContentAlignment.MiddleLeft,
             Cursor = Cursors.Hand
         };
@@ -108,7 +109,7 @@ public class DoublePageControl : UserControl
         {
             Dock = DockStyle.Fill,
             SizeMode = PictureBoxSizeMode.Zoom,
-            BackColor = Color.White,
+            BackColor = Theme.CardBackground,
             Cursor = Cursors.Hand
         };
 
@@ -191,13 +192,6 @@ public class DoublePageControl : UserControl
         }
     }
 
-    private static void UpdatePreview(PictureBox preview, string? path)
-    {
-        preview.Image?.Dispose();
-        var image = ImageLoader.TryLoad(path);
-        preview.Image = image;
-    }
-
     protected override void Dispose(bool disposing)
     {
         if (disposing)
@@ -205,22 +199,6 @@ public class DoublePageControl : UserControl
             _leftPreview.Image?.Dispose();
             _rightPreview.Image?.Dispose();
         }
-        else
-        {
-            _layout.SetColumnSpan(_leftPanel, 1);
-            _rightPanel.Visible = true;
-            ConfigurePanel(_rightPanel, _rightPreview, _rightTitle, _rightPage, "Right page");
-        }
-
-        _layout.ResumeLayout();
-        Invalidate();
-    }
-
-    protected override void OnMouseWheel(MouseEventArgs e)
-    {
-        base.OnMouseWheel(e);
-        WheelScrolled?.Invoke(this, e.Delta);
-    }
 
         base.Dispose(disposing);
     }
