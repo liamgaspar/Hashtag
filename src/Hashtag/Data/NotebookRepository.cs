@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Hashtag.Domain;
 using Hashtag.Utils;
 using LiteDB;
@@ -10,10 +12,10 @@ namespace Hashtag.Data;
 public class NotebookRepository : INotebookRepository
 {
     private readonly LiteDbContext _context;
-    private readonly PathService _pathService;
+    private readonly IPathService _pathService;
     private readonly ILiteCollection<Notebook> _collection;
 
-    public NotebookRepository(LiteDbContext context, PathService pathService)
+    public NotebookRepository(LiteDbContext context, IPathService pathService)
     {
         _context = context;
         _pathService = pathService;
@@ -21,6 +23,7 @@ public class NotebookRepository : INotebookRepository
         _collection.EnsureIndex(n => n.Name);
     }
 
+    // Synchronous methods
     public IEnumerable<Notebook> GetAll()
     {
         return _collection
@@ -51,6 +54,32 @@ public class NotebookRepository : INotebookRepository
     public void Delete(Guid id)
     {
         _collection.Delete(id);
+    }
+
+    // Asynchronous methods (LiteDB doesn't support async natively, so we wrap in Task.Run)
+    public Task<IEnumerable<Notebook>> GetAllAsync(CancellationToken cancellationToken = default)
+    {
+        return Task.Run(() => GetAll(), cancellationToken);
+    }
+
+    public Task<Notebook?> GetAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        return Task.Run(() => Get(id), cancellationToken);
+    }
+
+    public Task<Notebook> AddAsync(Notebook notebook, CancellationToken cancellationToken = default)
+    {
+        return Task.Run(() => Add(notebook), cancellationToken);
+    }
+
+    public Task UpdateAsync(Notebook notebook, CancellationToken cancellationToken = default)
+    {
+        return Task.Run(() => Update(notebook), cancellationToken);
+    }
+
+    public Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        return Task.Run(() => Delete(id), cancellationToken);
     }
 
     private Notebook NormalizeForStorage(Notebook notebook)

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Hashtag.Domain;
 using Hashtag.Utils;
 using LiteDB;
@@ -10,10 +12,10 @@ namespace Hashtag.Data;
 public class PageRepository : IPageRepository
 {
     private readonly LiteDbContext _context;
-    private readonly PathService _pathService;
+    private readonly IPathService _pathService;
     private readonly ILiteCollection<Page> _collection;
 
-    public PageRepository(LiteDbContext context, PathService pathService)
+    public PageRepository(LiteDbContext context, IPathService pathService)
     {
         _context = context;
         _pathService = pathService;
@@ -21,6 +23,7 @@ public class PageRepository : IPageRepository
         _collection.EnsureIndex(p => p.NotebookId);
     }
 
+    // Synchronous methods
     public IEnumerable<Page> GetByNotebook(Guid notebookId)
     {
         return _collection
@@ -51,6 +54,32 @@ public class PageRepository : IPageRepository
     public void Delete(Guid id)
     {
         _collection.Delete(id);
+    }
+
+    // Asynchronous methods (LiteDB doesn't support async natively, so we wrap in Task.Run)
+    public Task<IEnumerable<Page>> GetByNotebookAsync(Guid notebookId, CancellationToken cancellationToken = default)
+    {
+        return Task.Run(() => GetByNotebook(notebookId), cancellationToken);
+    }
+
+    public Task<Page?> GetAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        return Task.Run(() => Get(id), cancellationToken);
+    }
+
+    public Task<Page> AddAsync(Page page, CancellationToken cancellationToken = default)
+    {
+        return Task.Run(() => Add(page), cancellationToken);
+    }
+
+    public Task UpdateAsync(Page page, CancellationToken cancellationToken = default)
+    {
+        return Task.Run(() => Update(page), cancellationToken);
+    }
+
+    public Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        return Task.Run(() => Delete(id), cancellationToken);
     }
 
     private Page NormalizeForStorage(Page page)
