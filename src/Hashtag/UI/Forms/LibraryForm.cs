@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using Hashtag.Domain;
 using Hashtag.Utils;
@@ -12,6 +13,7 @@ public class LibraryForm : Form
     private readonly FlowLayoutPanel _libraryPanel;
     private readonly Button _newNotebookButton;
     private readonly Button _importButton;
+    private readonly Panel _loadingOverlay;
 
     public LibraryForm()
     {
@@ -19,28 +21,57 @@ public class LibraryForm : Form
         Width = 1024;
         Height = 720;
         StartPosition = FormStartPosition.CenterScreen;
+        BackColor = Theme.Background;
+        Font = Theme.BodyFont;
+
+        // Loading overlay
+        _loadingOverlay = new Panel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = Color.FromArgb(200, Theme.Background),
+            Visible = false
+        };
+        var loadingLabel = new Label
+        {
+            Text = "Loading...",
+            AutoSize = true,
+            Font = Theme.SubtitleFont,
+            ForeColor = Theme.TextSecondary
+        };
+        _loadingOverlay.Controls.Add(loadingLabel);
+        _loadingOverlay.Resize += (_, _) =>
+        {
+            loadingLabel.Location = new Point(
+                (_loadingOverlay.Width - loadingLabel.Width) / 2,
+                (_loadingOverlay.Height - loadingLabel.Height) / 2);
+        };
 
         var toolbar = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 48,
+            Height = Theme.ToolbarHeight,
             Padding = new Padding(10),
-            FlowDirection = FlowDirection.LeftToRight
+            FlowDirection = FlowDirection.LeftToRight,
+            BackColor = Theme.ToolbarBackground
         };
 
         _newNotebookButton = new Button
         {
             Text = "New Notebook",
-            AutoSize = true
+            AutoSize = true,
+            Padding = new Padding(12, 8, 12, 8)
         };
-        _newNotebookButton.Click += (_, _) => CreateNotebook();
+        Theme.ApplyButtonStyle(_newNotebookButton, isPrimary: true);
+        _newNotebookButton.Click += async (_, _) => await CreateNotebookAsync();
 
         _importButton = new Button
         {
             Text = "Import ZIP",
-            AutoSize = true
+            AutoSize = true,
+            Padding = new Padding(12, 8, 12, 8)
         };
-        _importButton.Click += (_, _) => ImportNotebook();
+        Theme.ApplyButtonStyle(_importButton);
+        _importButton.Click += async (_, _) => await ImportNotebookAsync();
 
         toolbar.Controls.AddRange(new Control[]
         {
@@ -52,68 +83,94 @@ public class LibraryForm : Form
         {
             Dock = DockStyle.Fill,
             AutoScroll = true,
-            Padding = new Padding(10)
+            Padding = new Padding(10),
+            BackColor = Theme.Background
         };
 
+        Controls.Add(_loadingOverlay);
         Controls.Add(_libraryPanel);
         Controls.Add(toolbar);
+        _loadingOverlay.BringToFront();
 
-        Load += (_, _) => RefreshLibrary();
+        Load += async (_, _) => await RefreshLibraryAsync();
     }
 
-    private void RefreshLibrary()
+    private void ShowLoading(bool show)
     {
-        _libraryPanel.SuspendLayout();
-        _libraryPanel.Controls.Clear();
-
-        foreach (var notebook in AppServices.Notebooks.GetAll())
-        {
-            var card = new NotebookCard();
-            card.Bind(notebook);
-            card.NotebookSelected += (_, n) => OpenNotebook(n);
-            card.NotebookRenameRequested += (_, n) => RenameNotebook(n);
-            card.NotebookDeleteRequested += (_, n) => DeleteNotebook(n);
-            _libraryPanel.Controls.Add(card);
-        }
-
-        _libraryPanel.ResumeLayout();
+        _loadingOverlay.Visible = show;
+        _loadingOverlay.BringToFront();
     }
 
-    private void CreateNotebook()
+    private async Task RefreshLibraryAsync()
     {
-        var notebook = new Notebook
+        ShowLoading(true);
+        try
         {
-            Name = "Untitled Notebook",
-            Description = ""
-        };
+            _libraryPanel.SuspendLayout();
+            _libraryPanel.Controls.Clear();
 
-        AppServices.Notebooks.Add(notebook);
-
-        var firstPage = new Page
-        {
-            NotebookId = notebook.Id,
-            Title = "Cover",
-            Index = 0,
-            Layout = PageLayout.Spread,
-            Document = new CanvasDocument
+            var notebooks = await AppServices.Notebooks.GetAllAsync();
+            foreach (var notebook in notebooks)
             {
-                Settings = new CanvasSettings
-                {
-                    CanvasWidth = 3840,
-                    CanvasHeight = 1080
-                }
+                var card = new NotebookCard();
+                card.Bind(notebook);
+                card.NotebookSelected += (_, n) => OpenNotebook(n);
+                card.NotebookRenameRequested += async (_, n) => await RenameNotebookAsync(n);
+                card.NotebookDeleteRequested += async (_, n) => await DeleteNotebookAsync(n);
+                _libraryPanel.Controls.Add(card);
             }
-        };
 
-        AppServices.Pages.Add(firstPage);
-        notebook.AddPage(firstPage);
-        AppServices.Notebooks.Update(notebook);
-
-        RefreshLibrary();
-        OpenNotebook(notebook);
+            _libraryPanel.ResumeLayout();
+        }
+        finally
+        {
+            ShowLoading(false);
+        }
     }
 
-    private void ImportNotebook()
+    private async Task CreateNotebookAsync()
+    {
+        ShowLoading(true);
+        try
+        {
+            var notebook = new Notebook
+            {
+                Name = "Untitled Notebook",
+                Description = ""
+            };
+
+            await AppServices.Notebooks.AddAsync(notebook);
+
+            var firstPage = new Page
+            {
+                NotebookId = notebook.Id,
+                Title = "Cover",
+                Index = 0,
+                Layout = PageLayout.Spread,
+                Document = new CanvasDocument
+                {
+                    Settings = new CanvasSettings
+                    {
+                        CanvasWidth = 3840,
+                        CanvasHeight = 1080
+                    }
+                }
+            };
+
+            await AppServices.Pages.AddAsync(firstPage);
+            notebook.AddPage(firstPage);
+            await AppServices.Notebooks.UpdateAsync(notebook);
+
+            await RefreshLibraryAsync();
+            OpenNotebook(notebook);
+        }
+        finally
+        {
+            ShowLoading(false);
+        }
+    }
+
+    private async Task ImportNotebookAsync()
     {
         using var dialog = new OpenFileDialog
         {
@@ -122,12 +179,20 @@ public class LibraryForm : Form
 
         if (dialog.ShowDialog(this) == DialogResult.OK)
         {
-            var id = AppServices.Zip.ImportNotebook(dialog.FileName);
-            var notebook = AppServices.Notebooks.Get(id);
-            if (notebook is not null)
+            ShowLoading(true);
+            try
             {
-                RefreshLibrary();
-                OpenNotebook(notebook);
+                var id = await AppServices.Zip.ImportNotebookAsync(dialog.FileName);
+                var notebook = await AppServices.Notebooks.GetAsync(id);
+                if (notebook is not null)
+                {
+                    await RefreshLibraryAsync();
+                    OpenNotebook(notebook);
+                }
+            }
+            finally
+            {
+                ShowLoading(false);
             }
         }
     }
@@ -136,10 +201,10 @@ public class LibraryForm : Form
     {
         using var form = new NotebookForm(notebook.Id);
         form.ShowDialog(this);
-        RefreshLibrary();
+        _ = RefreshLibraryAsync();
     }
 
-    private void RenameNotebook(Notebook notebook)
+    private async Task RenameNotebookAsync(Notebook notebook)
     {
         var newName = PromptForText("Rename Notebook", "Notebook name:", notebook.Name, "Rename");
         if (newName is null)
@@ -153,8 +218,8 @@ public class LibraryForm : Form
             if (!string.Equals(trimmedName, notebook.Name, StringComparison.Ordinal))
             {
                 notebook.Rename(trimmedName);
-                AppServices.Notebooks.Update(notebook);
-                RefreshLibrary();
+                await AppServices.Notebooks.UpdateAsync(notebook);
+                await RefreshLibraryAsync();
             }
         }
         catch (Exception ex)
@@ -163,7 +228,7 @@ public class LibraryForm : Form
         }
     }
 
-    private void DeleteNotebook(Notebook notebook)
+    private async Task DeleteNotebookAsync(Notebook notebook)
     {
         var confirm = MessageBox.Show(
             this,
@@ -178,19 +243,24 @@ public class LibraryForm : Form
             return;
         }
 
+        ShowLoading(true);
         try
         {
             foreach (var pageId in notebook.PageIds)
             {
-                AppServices.Pages.Delete(pageId);
+                await AppServices.Pages.DeleteAsync(pageId);
             }
 
-            AppServices.Notebooks.Delete(notebook.Id);
-            RefreshLibrary();
+            await AppServices.Notebooks.DeleteAsync(notebook.Id);
+            await RefreshLibraryAsync();
         }
         catch (Exception ex)
         {
             MessageBox.Show(this, ex.Message, "Delete Notebook", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            ShowLoading(false);
         }
     }
 
@@ -203,7 +273,9 @@ public class LibraryForm : Form
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false,
             MinimizeBox = false,
-            ClientSize = new Size(400, 150)
+            ClientSize = new Size(400, 150),
+            BackColor = Theme.BackgroundAlt,
+            Font = Theme.BodyFont
         };
 
         var layout = new TableLayoutPanel
@@ -221,14 +293,16 @@ public class LibraryForm : Form
         {
             Text = prompt,
             Dock = DockStyle.Fill,
-            AutoSize = true
+            AutoSize = true,
+            ForeColor = Theme.TextPrimary
         };
 
         var input = new TextBox
         {
             Dock = DockStyle.Top,
             Text = defaultValue,
-            Margin = new Padding(0, 8, 0, 8)
+            Margin = new Padding(0, 8, 0, 8),
+            Font = Theme.BodyFont
         };
 
         var buttons = new FlowLayoutPanel
@@ -242,15 +316,19 @@ public class LibraryForm : Form
         {
             Text = confirmText,
             DialogResult = DialogResult.OK,
-            AutoSize = true
+            AutoSize = true,
+            Padding = new Padding(12, 6, 12, 6)
         };
+        Theme.ApplyButtonStyle(confirmButton, isPrimary: true);
 
         var cancelButton = new Button
         {
             Text = "Cancel",
             DialogResult = DialogResult.Cancel,
-            AutoSize = true
+            AutoSize = true,
+            Padding = new Padding(12, 6, 12, 6)
         };
+        Theme.ApplyButtonStyle(cancelButton);
 
         buttons.Controls.Add(confirmButton);
         buttons.Controls.Add(cancelButton);

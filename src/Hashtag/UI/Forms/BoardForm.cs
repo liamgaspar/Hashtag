@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using Hashtag.Domain;
 using Hashtag.UI.Controls;
@@ -23,6 +24,7 @@ public class BoardForm : Form
     private readonly Button _exportImageButton;
     private readonly CheckBox _snapToGridCheck;
     private readonly ContextMenuStrip _shapeMenu;
+    private readonly Panel _loadingOverlay;
 
     public BoardForm(Guid pageId)
     {
@@ -32,26 +34,52 @@ public class BoardForm : Form
         Height = 800;
         StartPosition = FormStartPosition.CenterParent;
         KeyPreview = true;
+        BackColor = Theme.Background;
+        Font = Theme.BodyFont;
+
+        // Loading overlay
+        _loadingOverlay = new Panel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = Color.FromArgb(200, Theme.Background),
+            Visible = false
+        };
+        var loadingLabel = new Label
+        {
+            Text = "Saving...",
+            AutoSize = true,
+            Font = Theme.SubtitleFont,
+            ForeColor = Theme.TextSecondary
+        };
+        _loadingOverlay.Controls.Add(loadingLabel);
+        _loadingOverlay.Resize += (_, _) =>
+        {
+            loadingLabel.Location = new Point(
+                (_loadingOverlay.Width - loadingLabel.Width) / 2,
+                (_loadingOverlay.Height - loadingLabel.Height) / 2);
+        };
 
         _editor = new CanvasEditor
         {
             Dock = DockStyle.Fill
         };
 
-        _saveButton = CreateButton("Save", (_, _) => SavePage());
+        _saveButton = CreateButton("Save", async (_, _) => await SavePageAsync());
         _undoButton = CreateButton("Undo", (_, _) => _editor.Undo());
         _redoButton = CreateButton("Redo", (_, _) => _editor.Redo());
         _addTextButton = CreateButton("Add Text", (_, _) => AddText());
         _addShapeButton = CreateButton("Add Shape", (_, _) => ShowShapeMenu());
-        _importImageButton = CreateButton("Import Image", (_, _) => ImportImage());
-        _snapshotButton = CreateButton("Snapshot", (_, _) => CreateSnapshot());
+        _importImageButton = CreateButton("Import Image", async (_, _) => await ImportImageAsync());
+        _snapshotButton = CreateButton("Snapshot", async (_, _) => await CreateSnapshotAsync());
         _exportImageButton = CreateButton("Export PNG", (_, _) => ExportImage());
 
         _snapToGridCheck = new CheckBox
         {
             Text = "Snap to grid",
             AutoSize = true,
-            Checked = true
+            Checked = true,
+            ForeColor = Theme.TextPrimary,
+            Font = Theme.BodyFont
         };
         _snapToGridCheck.CheckedChanged += (_, _) => ToggleSnap();
 
@@ -65,9 +93,10 @@ public class BoardForm : Form
         var toolbar = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 48,
+            Height = Theme.ToolbarHeight,
             Padding = new Padding(8),
-            AutoSize = true
+            AutoSize = true,
+            BackColor = Theme.ToolbarBackground
         };
 
         toolbar.Controls.AddRange(new Control[]
@@ -83,10 +112,12 @@ public class BoardForm : Form
             _snapToGridCheck
         });
 
+        Controls.Add(_loadingOverlay);
         Controls.Add(_editor);
         Controls.Add(toolbar);
+        _loadingOverlay.BringToFront();
 
-        Load += (_, _) => LoadPage();
+        Load += async (_, _) => await LoadPageAsync();
         Shown += (_, _) => _editor.Focus();
         KeyDown += BoardForm_KeyDown;
     }
@@ -96,53 +127,81 @@ public class BoardForm : Form
         var button = new Button
         {
             Text = text,
-            AutoSize = true
+            AutoSize = true,
+            Padding = new Padding(8, 4, 8, 4)
         };
+        Theme.ApplyButtonStyle(button);
         button.Click += onClick;
         return button;
     }
 
-    private void LoadPage()
+    private void ShowLoading(bool show, string message = "Saving...")
     {
-        _page = AppServices.Pages.Get(_pageId);
-        if (_page is null)
+        if (_loadingOverlay.Controls.Count > 0 && _loadingOverlay.Controls[0] is Label label)
         {
-            MessageBox.Show(this, "Page not found", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            Close();
-            return;
+            label.Text = message;
         }
-
-        NormalizePaths(_page);
-
-        Text = _page.Title;
-        _editor.LoadDocument(_page.Document);
-        _snapToGridCheck.Checked = _page.Document.Settings.SnapToGrid;
+        _loadingOverlay.Visible = show;
+        _loadingOverlay.BringToFront();
     }
 
-    private void SavePage()
+    private async Task LoadPageAsync()
+    {
+        ShowLoading(true, "Loading...");
+        try
+        {
+            _page = await AppServices.Pages.GetAsync(_pageId);
+            if (_page is null)
+            {
+                MessageBox.Show(this, "Page not found", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
+
+            NormalizePaths(_page);
+
+            Text = _page.Title;
+            _editor.LoadDocument(_page.Document);
+            _snapToGridCheck.Checked = _page.Document.Settings.SnapToGrid;
+        }
+        finally
+        {
+            ShowLoading(false);
+        }
+    }
+
+    private async Task SavePageAsync()
     {
         if (_page is null)
         {
             return;
         }
 
-        _page.Document = _editor.ExportDocument();
-        _page.Touch();
-        AppServices.Pages.Update(_page);
-
-        var thumbPath = AppServices.Paths.CreateThumbnailPath(_page.Id);
-        AppServices.Thumbnails.Generate(_page, thumbPath);
-        _page.ThumbnailPath = AppServices.Paths.ToRelative(thumbPath);
-        AppServices.Pages.Update(_page);
-
-        var notebook = AppServices.Notebooks.Get(_page.NotebookId);
-        notebook?.Touch();
-        if (notebook is not null)
+        ShowLoading(true, "Saving...");
+        try
         {
-            AppServices.Notebooks.Update(notebook);
-        }
+            _page.Document = _editor.ExportDocument();
+            _page.Touch();
+            await AppServices.Pages.UpdateAsync(_page);
 
-        MessageBox.Show(this, "Page saved", "Saved", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            var thumbPath = AppServices.Paths.CreateThumbnailPath(_page.Id);
+            await AppServices.Thumbnails.GenerateAsync(_page, thumbPath);
+            _page.ThumbnailPath = AppServices.Paths.ToRelative(thumbPath);
+            await AppServices.Pages.UpdateAsync(_page);
+
+            var notebook = await AppServices.Notebooks.GetAsync(_page.NotebookId);
+            notebook?.Touch();
+            if (notebook is not null)
+            {
+                await AppServices.Notebooks.UpdateAsync(notebook);
+            }
+
+            MessageBox.Show(this, "Page saved", "Saved", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        finally
+        {
+            ShowLoading(false);
+        }
     }
 
     private void AddText()
@@ -155,7 +214,7 @@ public class BoardForm : Form
             X = 220,
             Y = 220,
             ZIndex = _editor.Document.Objects.Count,
-            FontFamily = "Times New Roman",
+            FontFamily = "Segoe UI",
             FontSize = 20f
         };
         _editor.Add(obj);
@@ -193,7 +252,7 @@ public class BoardForm : Form
         _editor.Add(obj);
     }
 
-    private void ImportImage()
+    private async Task ImportImageAsync()
     {
         using var dialog = new OpenFileDialog
         {
@@ -202,24 +261,33 @@ public class BoardForm : Form
 
         if (dialog.ShowDialog(this) == DialogResult.OK)
         {
-            var relativeAssetPath = AppServices.Paths.ToRelative(AppServices.Assets.ImportAsset(dialog.FileName));
-            using var image = Image.FromFile(dialog.FileName);
-            const float maxDimension = 640f;
-            var scale = Math.Min(1f, maxDimension / Math.Max(image.Width, image.Height));
-            var obj = new ImageCanvasObject
+            ShowLoading(true, "Importing image...");
+            try
             {
-                AssetPath = relativeAssetPath,
-                Width = Math.Max(60f, (float)(image.Width * scale)),
-                Height = Math.Max(60f, (float)(image.Height * scale)),
-                X = 180,
-                Y = 180,
-                ZIndex = _editor.Document.Objects.Count
-            };
-            _editor.Add(obj);
+                var assetPath = await AppServices.Assets.ImportAssetAsync(dialog.FileName);
+                var relativeAssetPath = AppServices.Paths.ToRelative(assetPath);
+                using var image = Image.FromFile(dialog.FileName);
+                const float maxDimension = 640f;
+                var scale = Math.Min(1f, maxDimension / Math.Max(image.Width, image.Height));
+                var obj = new ImageCanvasObject
+                {
+                    AssetPath = relativeAssetPath,
+                    Width = Math.Max(60f, (float)(image.Width * scale)),
+                    Height = Math.Max(60f, (float)(image.Height * scale)),
+                    X = 180,
+                    Y = 180,
+                    ZIndex = _editor.Document.Objects.Count
+                };
+                _editor.Add(obj);
+            }
+            finally
+            {
+                ShowLoading(false);
+            }
         }
     }
 
-    private void CreateSnapshot()
+    private async Task CreateSnapshotAsync()
     {
         if (_page is null)
         {
@@ -232,10 +300,18 @@ public class BoardForm : Form
             return;
         }
 
-        _page.Document = _editor.ExportDocument();
-        var snapshot = AppServices.Snapshots.CreateSnapshot(_page, name);
-        var snapshotPath = snapshot.AssetPath is null ? string.Empty : AppServices.Paths.ToAbsolute(snapshot.AssetPath);
-        MessageBox.Show(this, $"Snapshot saved to {snapshotPath}", "Snapshot", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        ShowLoading(true, "Creating snapshot...");
+        try
+        {
+            _page.Document = _editor.ExportDocument();
+            var snapshot = await AppServices.Snapshots.CreateSnapshotAsync(_page, name);
+            var snapshotPath = snapshot.AssetPath is null ? string.Empty : AppServices.Paths.ToAbsolute(snapshot.AssetPath);
+            MessageBox.Show(this, $"Snapshot saved to {snapshotPath}", "Snapshot", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        finally
+        {
+            ShowLoading(false);
+        }
     }
 
     private static void NormalizePaths(Page page)
@@ -329,28 +405,34 @@ public class BoardForm : Form
             StartPosition = FormStartPosition.CenterParent,
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MinimizeBox = false,
-            MaximizeBox = false
+            MaximizeBox = false,
+            BackColor = Theme.BackgroundAlt,
+            Font = Theme.BodyFont
         };
 
         var input = new TextBox
         {
             Dock = DockStyle.Top,
-            Margin = new Padding(8)
+            Margin = new Padding(8),
+            Font = Theme.BodyFont
         };
 
         var message = new Label
         {
             Text = text,
             Dock = DockStyle.Top,
-            Padding = new Padding(8)
+            Padding = new Padding(8),
+            ForeColor = Theme.TextPrimary
         };
 
         var okButton = new Button
         {
             Text = "OK",
             DialogResult = DialogResult.OK,
-            Dock = DockStyle.Bottom
+            Dock = DockStyle.Bottom,
+            Padding = new Padding(8, 6, 8, 6)
         };
+        Theme.ApplyButtonStyle(okButton, isPrimary: true);
 
         form.Controls.Add(message);
         form.Controls.Add(input);

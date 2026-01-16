@@ -19,21 +19,22 @@ public class NotebookCard : UserControl
     public NotebookCard()
     {
         DoubleBuffered = true;
-        BackColor = SystemColors.Control;
+        BackColor = Theme.CardBackground;
 
         _coverPicture = new PictureBox
         {
             Dock = DockStyle.Top,
             Height = 120,
             SizeMode = PictureBoxSizeMode.Zoom,
-            BackColor = Color.FromArgb(240, 240, 240)
+            BackColor = Theme.BackgroundPanel
         };
 
         _titleLabel = new Label
         {
             Dock = DockStyle.Top,
             TextAlign = ContentAlignment.MiddleLeft,
-            Font = new Font("Times New Roman", 16f, FontStyle.Bold),
+            Font = Theme.TitleFont,
+            ForeColor = Theme.TextPrimary,
             Padding = new Padding(8, 4, 8, 0)
         };
 
@@ -41,7 +42,8 @@ public class NotebookCard : UserControl
         {
             Dock = DockStyle.Top,
             Padding = new Padding(8, 0, 8, 8),
-            ForeColor = Color.DimGray
+            ForeColor = Theme.TextMuted,
+            Font = Theme.SmallFont
         };
 
         _actionsPanel = new FlowLayoutPanel
@@ -50,7 +52,8 @@ public class NotebookCard : UserControl
             FlowDirection = FlowDirection.LeftToRight,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Padding = new Padding(6, 0, 6, 6)
+            Padding = new Padding(6, 0, 6, 6),
+            BackColor = Theme.CardBackground
         };
 
         _renameButton = new Button
@@ -59,6 +62,7 @@ public class NotebookCard : UserControl
             AutoSize = true,
             Margin = new Padding(0, 4, 4, 0)
         };
+        Theme.ApplyButtonStyle(_renameButton);
         _renameButton.Click += (_, _) =>
         {
             if (Notebook is not null)
@@ -73,6 +77,7 @@ public class NotebookCard : UserControl
             AutoSize = true,
             Margin = new Padding(0, 4, 0, 0)
         };
+        Theme.ApplyButtonStyle(_deleteButton);
         _deleteButton.Click += (_, _) =>
         {
             if (Notebook is not null)
@@ -120,13 +125,13 @@ public class NotebookCard : UserControl
         _renameButton.ContextMenuStrip = _contextMenu;
         _deleteButton.ContextMenuStrip = _contextMenu;
 
-        Height = 180;
-        Width = 200;
+        Height = Theme.CardSize.Height;
+        Width = Theme.CardSize.Width;
         Margin = new Padding(10);
         Cursor = Cursors.Hand;
 
-        MouseEnter += (_, _) => BackColor = Color.AliceBlue;
-        MouseLeave += (_, _) => BackColor = SystemColors.Control;
+        MouseEnter += (_, _) => BackColor = Theme.CardHover;
+        MouseLeave += (_, _) => BackColor = Theme.CardBackground;
 
         AttachClickRelay(_coverPicture);
         AttachClickRelay(_titleLabel);
@@ -192,12 +197,6 @@ public class NotebookCard : UserControl
     {
         control.Click += (_, e) => OnClick(e);
         control.DoubleClick += (_, e) => OnClick(e);
-    }
-
-    private void UpdateCover(string? path)
-    {
-        _coverPicture.Image?.Dispose();
-        _coverPicture.Image = ImageLoader.TryLoad(path);
     }
 
     protected override void Dispose(bool disposing)
